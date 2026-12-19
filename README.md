@@ -8,6 +8,7 @@
 | --- | --- | --- | --- |
 | 复杂系统 GDD | **《薪火七号 (ARK-07: EMBER)》** | 已附完整 Master GDD v18.0 原文、v20.2 演进摘要与网页可玩 Demo (`index.html`) | [`projects/ark-07-ember/`](./projects/ark-07-ember/) |
 | 叙事潜行模拟 | **《正常工位》 (Normal Workstation)** | 三层解耦架构文档、5 结局设定与 Godot 4 迁移路线，附可玩第一章 | [`projects/normal-workstation/`](./projects/normal-workstation/) |
+| 关卡规划 | **《湮灭边境》** | 双环路线、16 个资源点、5 个缩圈阶段与 6 项灰盒验收目标 | [交互地图](https://hyna-hla.github.io/game-design-and-web-prototypes/projects/annihilation-frontier/) |
 | Web / 3D 原型 | **14 款单文件网页小游戏与复刻原型** | 8 款可直接试玩，6 款提供设计文档 | [`games/`](./games/) |
 
 ## 目录结构
@@ -20,6 +21,7 @@
 ├── LICENSE                     # MIT 开源协议
 ├── projects/
 │   ├── ark-07-ember/           # 《薪火七号》完整 GDD v18.0 + v20.2 关键更新
+│   ├── annihilation-frontier/  # 《湮灭边境》交互关卡示意图
 │   └── normal-workstation/     # 《正常工位》架构设计与第一章游戏
 └── games/                      # 14 款网页小游戏原型说明卡与可玩 index.html
 ```

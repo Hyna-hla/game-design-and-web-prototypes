@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>湮灭边境 · 关卡设计手记</title>
+<style>
+:root{color-scheme:dark;--bg:#111715;--paper:#eef2e8;--sub:#acbab2;--line:#37443e;--lime:#cdf478;--blue:#8adadc;--gold:#ffb879}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--paper);font:15px/1.65 system-ui,"Microsoft YaHei",sans-serif}
+main{width:min(1180px,92%);margin:auto;padding:26px 0 70px}
+nav,.row,.pills{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+nav,.row{justify-content:space-between}
+nav{border-bottom:1px solid var(--line);padding:0 0 18px}
+a{color:var(--paper);text-underline-offset:5px}
+small,.code{font:600 12px/1.6 ui-monospace,Consolas,monospace;letter-spacing:.08em;color:var(--lime)}
+header{padding:36px 0 26px;align-items:end!important}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(36px,5vw,64px);line-height:1.25;letter-spacing:.05em}
+h2{font-size:23px;margin:4px 0 10px}
+h3{font-size:16px}
+p{color:var(--sub);max-width:64ch}
+header p{margin-top:12px}
+.stats{display:flex;gap:24px}
+.stats b{display:block;font:500 27px ui-monospace,Consolas,monospace}
+.stats span{font-size:12px;color:var(--sub)}
+.layout{display:grid;grid-template-columns:minmax(0,1.86fr) minmax(340px,1fr);border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#18211e}
+.map{background:#202d28}
+.map svg{width:100%;height:100%;display:block}
+aside{padding:26px;align-self:center}
+button{color:var(--paper);cursor:pointer;background:transparent;border:1px solid #54625b;border-radius:6px;padding:8px 12px;font:inherit;font-size:14px}
+button[aria-pressed=true]{background:var(--lime);color:#192411;border-color:var(--lime);font-weight:700}
+button:hover,button:focus-visible{border-color:var(--lime)}
+:focus-visible{outline:2px solid white;outline-offset:3px}
+.pills{margin:14px 0;gap:6px}
+#note{min-height:5em}
+#detail{border-top:1px solid var(--line);padding-top:20px;margin-top:18px}
+#detail p{min-height:5em}
+#detail h3{margin:6px 0;font-size:23px}
+#key{color:var(--gold)}
+.road{fill:none;stroke-width:4;stroke-linejoin:round;stroke-linecap:round}
+.poi{cursor:pointer;outline:none}
+.poi text{font:600 16px system-ui,sans-serif;fill:#f3f6ee;paint-order:stroke;stroke:#15201d;stroke-width:5;stroke-linejoin:round}
+.poi .halo{fill:transparent;stroke-width:2.5}
+.poi:hover .halo,.poi[aria-pressed=true] .halo{stroke:var(--lime);fill:#dfff821a}
+.poi:focus-visible .halo{stroke:white}
+.cap{display:flex;gap:8px 20px;flex-wrap:wrap;margin-top:11px;color:var(--sub);font-size:13px}
+section{margin-top:42px}
+#phases{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:16px 0 10px}
+#phases button{text-align:left;padding:12px}
+#phases b{display:block;font:600 17px/1.6 ui-monospace,Consolas,monospace}
+#phaseText{border-left:3px solid var(--lime);padding-left:12px;color:var(--paper)}
+.goals{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 28px;margin-top:18px}
+.goals article{padding:12px 0;border-top:1px solid var(--line)}
+article h3{margin:4px 0}
+footer{margin-top:30px;border-top:1px solid var(--line);padding-top:16px;color:var(--sub);font-size:13px}
+@media(max-width:920px){.layout{grid-template-columns:1fr}.goals{grid-template-columns:repeat(2,1fr)}aside{padding:20px}#note,#detail p{min-height:0}#detail{margin-top:12px;padding-top:12px}}
+@media(max-width:550px){.goals{grid-template-columns:1fr}header{padding-top:22px}.stats{gap:20px}#phases{gap:4px}#phases button{padding:8px 4px;font-size:12px;text-align:center}#phases b{font-size:13px}.poi text{font-size:23px}.pills button{padding:8px 9px}.stats b{font-size:22px}}
+</style>
+</head>
+<body>
+<main>
+<nav><a href="../../index.html">← 游戏设计作品集</a><small>LEVEL DESIGN / 01</small></nav>
+<header class="row">
+  <div><h1>湮灭边境</h1><p>如何让十二支小队有时间搜刮，又能在中盘相遇？<br>沿双环布置资源，让路线在火山口交汇。</p></div>
+  <div class="stats"><div><b>1.6 km</b><span>地图边长</span></div><div><b>12 × 3</b><span>队伍与人数</span></div><div><b>16</b><span>资源点</span></div></div>
+</header>
+<div class="layout">
+  <div class="map">
+    <svg viewBox="0 0 720 580" aria-label="双环路线示意图，可选择各资源点查看设计" role="group">
+      <defs>
+        <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" stroke="#66766b" stroke-width="1" fill="none" opacity=".25"/></pattern>
+        <radialGradient id="crater"><stop stop-color="#844d2c"/><stop offset="1" stop-color="#523b2a" stop-opacity=".1"/></radialGradient>
+      </defs>
+      <path d="M0 0H720V580H0Z" fill="#1b2926"/>
+      <path fill="#27372e" d="M0 93L148 86 204 0H473L514 99 644 133 718 268 720 468 610 490 550 580H110L50 507 0 390Z"/>
+      <path fill="#1b343a" d="M491 0H720V225L689 212 652 159 559 141 533 82Z"/>
+      <path fill="#324436" d="M0 358L108 327 214 389 338 413 380 520 257 580H0Z"/>
+      <circle cx="362" cy="285" r="130" fill="url(#crater)"/>
+      <g id="terrain" fill="none" stroke="#93a591" stroke-opacity=".19" stroke-width="1.2"></g>
+      <path fill="url(#grid)" d="M0 0H720V580H0Z"/>
+      <g font-family="monospace" font-size="13" fill="#b7c5b9">
+        <text x="20" y="30">01 / ROUTES</text><text x="662" y="560">SE</text><text x="18" y="560">SW</text><text x="674" y="30">N</text>
+        <path d="M678 40l-8 20 8-4 8 4Z"/>
+      </g>
+      <g id="roads">
+        <path class="road" stroke="#cdf478" d="M92 299L155 200 313 78 552 115 625 278 560 444 277 428 92 299"/>
+        <path class="road" stroke="#8adadc" stroke-dasharray="10 8" d="M313 78L362 285 552 115M92 299L362 285 560 444M313 78L116 122 92 299 165 453 366 509 560 444"/>
+        <path class="road" stroke="#ffb879" stroke-dasharray="2 9" d="M165 453L248 350 362 285M552 115Q490 180 544 209L625 278"/>
+      </g>
+      <g id="points"></g>
+    </svg>
+  </div>
+  <aside>
+    <small>01 / 路线选择</small><h2>先走哪条路？</h2>
+    <div class="pills" id="routes" role="group" aria-label="突出显示路线"></div>
+    <p id="note" aria-live="polite"></p>
+    <div id="detail" aria-live="polite"><span id="key" class="code"></span><h3 id="name"></h3><p id="desc"></p></div>
+    <div class="row"><button id="prev" aria-label="上一个资源点">←</button><span id="position" class="code"></span><button id="next" aria-label="下一个资源点">→</button></div>
+  </aside>
+</div>
+<div class="cap"><span style="color:var(--gold)">◆ 中心</span><span style="color:var(--lime)">● 高资源</span><span style="color:var(--blue)">■ 中资源</span><span>○ 野点</span><span>点击地图标记查看取舍。位置与连线为示意，不按比例。</span></div>
+<section><small>02 / 节奏</small><h2>从搜刮到决赛</h2>
+  <p>选择各阶段的预告时间，查看缩圈如何改变小队的路线选择。</p>
+  <div id="phases" role="group" aria-label="缩圈预告时间"></div><p id="phaseText" aria-live="polite"></p>
+</section>
+<section><small>03 / 验收</small><h2>六项灰盒测试目标</h2><p>以下是设计阶段的目标值。实际达成情况需在可玩地图中采集对局数据后判断。</p>
+  <div class="goals">
+    <article><small>K1</small><h3>资源消耗</h3><p>每队每局消耗 2–4 把武器，进入决赛的队伍仍有装备品质差异。</p></article>
+    <article><small>K2</small><h3>交战分布</h3><p>每只世界首领平均吸引至少 3 队进入 150 米内。至少 30% 的玩家击杀发生在怪点或事件点附近。</p></article>
+    <article><small>K3</small><h3>对局时长</h3><p>决赛圈开始时剩 2–4 队，单局时长中位数为 18–22 分钟。</p></article>
+    <article><small>K4</small><h3>成长曲线</h3><p>主动交战的队伍在第 10–13 分钟升到 5 级。到决赛圈时，至少 80% 的存活队伍达到 4 级。</p></article>
+    <article><small>K5</small><h3>首次遭遇</h3><p>首次玩家交战的时间中位数不早于第 3 分钟，为起步搜刮留出时间。</p></article>
+    <article><small>K6</small><h3>交易参与</h3><p>每局至少 70% 的队伍在商店完成过一次买入或卖出。</p></article>
+  </div>
+</section>
+<footer>《湮灭边境》执行策划案 v0.9 节选 · 关卡设计练习 · 交互图展示路线与设计假设</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const points=[
+  ['湮灭核',362,285,'中心 · 火山口','把金色物资放在火山口内部。沿边观察较安全，进入内部才有机会拿到专武，也更难迅速撤出。'],
+  ['灰港镇',313,78,'T1 · 北部街区','多层街巷让队伍能分开推进。抢占楼上视野的同时，要给地面的队友留一条回撤路线。'],
+  ['残舰湾',552,115,'T1 · 东北沉船','沿甲板搜刮容易辨认方向。底舱能绕开视线，也可能在狭窄出口遭遇伏击。'],
+  ['铁锈镇',625,278,'T1 · 东部厂区','厂外视线长，厂内通道短。把交战距离的切换放在厂门口，让进楼时机变得重要。'],
+  ['呜鸣集市',560,444,'T1 · 东南商店','北环道和西侧公路的交易枢纽。过早消费能补足短板，等到决赛前再来则更容易遇到其他队。'],
+  ['沙脊哨站',165,453,'T2 · 西南制高点','队伍可以架守公路，也可从矿洞抄近路。离开高地意味着交出远距离视野。'],
+  ['雾沼驿站',116,122,'T2 · 西北湿地','湿地小径避开北环道车流，雾气和隐蔽点让近距离遭遇更难预判。'],
+  ['回廊商站',366,509,'T2 · 南部谷地','固定怪群守住补给。清怪能稳定成长，但占用进圈时间，也容易暴露位置。'],
+  ['黑壤原补给镇',92,299,'T2 · 西部平原','公路连接多个方向，适合早拿载具快速转移。经过开阔地时容易被高处观察。'],
+  ['农舍 01',181,240,'T3 · 过渡补给','连接湿地与西部平原，让低风险开局有下一处落脚点。'],
+  ['农舍 02',455,446,'T3 · 过渡补给','为回廊转向集市的队伍留一个短暂停靠点。'],
+  ['哨塔 01',220,153,'T3 · 观察点','从北部外围观察灰港镇的入口，避免所有玩家都在镇内起步。'],
+  ['哨塔 02',476,344,'T3 · 观察点','出集市前先判断中心方向的动静，再选择进圈路线。'],
+  ['沉船 01',444,86,'T3 · 过渡补给','沿北环道分散资源，给放弃灰港镇的队伍一次改道机会。'],
+  ['沉船 02',544,209,'T3 · 过渡补给','标记沉船底舱的另一端，让探索路线重新连回东部厂区。'],
+  ['矿洞口',248,350,'T3 · 隐藏路线','从沙脊地直通中心，减少在公路上暴露的时间，代价是出口选择变少。']
+];
+const routes=[
+ ['全图','北环连接街区、残舰和厂区，南环串起公路、山道和集市。两侧都能绕开中心，也都能折返火山口。'],
+ ['主道','沿北环道从灰港镇经残舰湾到铁锈镇，再转入集市。载具能快速搬运物资，经过路口时也更显眼。'],
+ ['次道','沿湿地、山脊或南部谷地绕开公路。行程更长，但能在进圈前再选择一次交战方向。'],
+ ['隐藏路','沙脊地的矿洞直通中心，残舰湾的底舱通往东侧。捷径缩短暴露时间，出口却容易被守住。']
+];
+const phases=[
+ ['1:00','搜刮','3:00','2:00',1,'低资源队还能绕开热门街区。'],
+ ['5:00','转移','3:00','1:30',2,'载具转场与路口拦截开始重叠。'],
+ ['8:30','交战','3:00','1:00',4,'圈内保留两三个主要资源点，让队伍围绕不同入口交战。'],
+ ['12:00','收边','2:30','1:00',7,'继续沿外圈补给的代价增加。'],
+ ['15:00','决赛','2:00','0:45',12,'优先争取掩体和下一步转移空间。']
+];
+function choose(group,labels,onChange){
+  labels.forEach((html,i)=>{
+    const button=document.createElement('button');
+    button.innerHTML=html;
+    button.onclick=()=>{
+      [...group.children].forEach(el=>el.setAttribute('aria-pressed',el===button));
+      onChange(i);
+    };
+    group.append(button);
+  });
+  group.firstElementChild.click();
+}
+for(const [x,y,r] of [[362,285,124],[122,471,147],[667,125,103],[148,72,102]]){
+  for(let i=0;i<7;i++){
+    let d='';
+    for(let j=0;j<96;j++){
+      const a=2*Math.PI*j/96, radius=(r-13*i)*(1+.13*Math.sin(3*a+x)+.07*Math.cos(6*a+i*.16));
+      d+=(j?'L':'M')+(x+radius*Math.cos(a)).toFixed(1)+' '+(y+radius*.76*Math.sin(a)).toFixed(1);
+    }
+    $('terrain').insertAdjacentHTML('beforeend','<path d="'+d+'Z"/>');
+  }
+}
+let current=0;
+function show(index){
+  current=(index+points.length)%points.length;
+  const [name,,,level,desc]=points[current];
+  $('key').textContent=level;
+  $('name').textContent=name;
+  $('desc').textContent=desc;
+  $('position').textContent=String(current+1).padStart(2,'0')+' / '+points.length;
+  [...$('points').children].forEach((el,i)=>el.setAttribute('aria-pressed',i===current));
+}
+points.forEach(([name,x,y,level],i)=>{
+  const shape=i===0?'<path d="M0 -13L13 0 0 13 -13 0Z" fill="#ffb879"/>':
+    i<5?'<circle r="9" fill="#cdf478"/>':i<9?'<rect x="-8" y="-8" width="16" height="16" fill="#8adadc"/>':
+    '<circle r="6" stroke="#eef2e8" stroke-width="2" fill="#24332e"/>';
+  $('points').insertAdjacentHTML('beforeend','<g class="poi" role="button" tabindex="0" aria-label="'+name+' '+level+'" transform="translate('+x+' '+y+')"><circle class="halo" r="20"/>'+shape+'<text text-anchor="middle" y="39">'+name+'</text></g>');
+  const marker=$('points').lastElementChild;
+  marker.onclick=()=>show(i);
+  marker.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();show(i)}};
+});
+$('prev').onclick=()=>show(current-1);
+$('next').onclick=()=>show(current+1);
+choose($('routes'),routes.map(r=>r[0]),i=>{
+  [...$('roads').children].forEach((el,j)=>el.style.opacity=(!i||j===i-1)?1:.12);
+  $('note').textContent=routes[i][1];
+  show([0,1,6,15][i]);
+});
+choose($('phases'),phases.map(p=>'<b>'+p[0]+'</b>'+p[1]),i=>{
+  const [,,wait,shrink,damage,note]=phases[i];
+  $('phaseText').textContent='等待 '+wait+'，收缩 '+shrink+'，圈外每秒损失 '+damage+'% 生命。'+note;
+});
+</script>
+</body>
+</html>
