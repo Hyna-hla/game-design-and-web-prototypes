@@ -1,0 +1,3923 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Powder Game 3D — Three.js 物理粉尘沙盒复刻版</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap');
+    :root {
+      color-scheme: dark;
+    }
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: #090a0f;
+      color: #e5e7eb;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      overflow: hidden;
+    }
+    .mono-hud {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      letter-spacing: 0.04em;
+    }
+    .el-btn {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      padding: 4px 7px;
+      font-size: 11px;
+      line-height: 1.15;
+      font-weight: 600;
+      background: #12141c;
+      border: 1px solid #262a38;
+      border-radius: 4px;
+      color: #d1d5db;
+      cursor: pointer;
+      transition: all 0.12s ease;
+      white-space: nowrap;
+    }
+    .el-btn:hover {
+      background: #1b1f2d;
+      border-color: #4b5563;
+      transform: translateY(-0.5px);
+    }
+    .el-btn.active-left {
+      background: #1e2436;
+      box-shadow: 0 0 0 1.5px var(--el-color, #fbbf24), 0 0 10px rgba(250, 204, 21, 0.22);
+      border-color: var(--el-color, #fbbf24);
+      color: #ffffff;
+    }
+    .el-btn.active-right {
+      box-shadow: inset 0 0 0 1.5px #38bdf8;
+    }
+    .swatch-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 1.5px;
+      flex-shrink: 0;
+      background: var(--el-color, #9ca3af);
+      box-shadow: 0 0 5px var(--el-color, transparent);
+    }
+    #canvasWrap {
+      position: relative;
+      background: #040507;
+      border: 1px solid #262936;
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.65);
+      overflow: hidden;
+      touch-action: none;
+    }
+    #canvasWrap canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .ctrl-pill {
+      padding: 4px 9px;
+      font-size: 11px;
+      font-weight: 600;
+      border-radius: 5px;
+      background: #161923;
+      border: 1px solid #2a2f40;
+      color: #d1d5db;
+      cursor: pointer;
+      transition: background 0.12s, border-color 0.12s, color 0.12s;
+      white-space: nowrap;
+    }
+    .ctrl-pill:hover {
+      background: #212636;
+      border-color: #4b5563;
+    }
+    .ctrl-pill.on {
+      background: #2563eb;
+      border-color: #60a5fa;
+      color: #ffffff;
+    }
+    .ctrl-pill.amber-on {
+      background: #d97706;
+      border-color: #fbbf24;
+      color: #ffffff;
+    }
+    .dpad-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 7px;
+      background: rgba(20, 24, 36, 0.82);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      color: #f3f4f6;
+      font-weight: 700;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      backdrop-filter: blur(4px);
+    }
+    .dpad-btn:active {
+      background: rgba(59, 130, 246, 0.75);
+    }
+    ::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0d0f15;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #2d3346;
+      border-radius: 3px;
+    }
+    .palette-auto-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
+      gap: 4px;
+    }
+  </style>
+</head>
+<body class="flex flex-col h-screen w-screen select-none">
+
+  <!-- Top Toolbar & Classic Dan-Ball Telemetry Header -->
+  <header class="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 bg-[#0e1017] border-b border-[#222634] shrink-0">
+    <div class="flex items-center gap-2 flex-wrap">
+      <div class="flex items-center gap-1.5">
+        <span class="inline-block w-2.5 h-2.5 rounded-sm bg-[#d9ff00] shadow-[0_0_8px_#d9ff00]"></span>
+        <span class="font-bold text-xs sm:text-sm tracking-tight text-white">POWDER GAME <span class="text-[#a3e635]">3D</span></span>
+      </div>
+
+      <!-- 2D / 3D View Switcher -->
+      <div class="flex items-center bg-[#141824] p-0.5 rounded-md border border-[#282e3f]">
+        <button id="btnView2D" type="button" class="px-2 py-0.5 text-[11px] font-semibold rounded bg-emerald-600 text-white transition">2D 经典像素</button>
+        <button id="btnView3D" type="button" class="px-2 py-0.5 text-[11px] font-semibold rounded text-gray-300 hover:text-white transition">3D 立体体素</button>
+      </div>
+
+      <button id="btnResetCam" type="button" class="ctrl-pill hidden" title="重置 3D 摄像机角度">重置视角</button>
+
+      <!-- Scene Presets -->
+      <div class="flex items-center gap-1">
+        <label for="presetSelect" class="text-[11px] text-gray-400 hidden sm:inline">画布:</label>
+        <select id="presetSelect" class="bg-[#161923] border border-[#2c3244] text-gray-100 text-[11px] font-medium rounded px-2 py-1 focus:outline-none focus:border-lime-400">
+          <option value="empty" selected>空白画布 (原版自由手绘)</option>
+          <option value="nj_bunker">玩家作品示例: NJ 酸雨避难所</option>
+          <option value="volcano_eco">玩家作品示例: 岩浆火山与森林</option>
+          <option value="thunder_circuit">玩家作品示例: 雷电电路与爆破</option>
+        </select>
+        <button id="btnReloadPreset" type="button" class="ctrl-pill" title="重新加载当前预设场景">重载</button>
+      </div>
+    </div>
+
+    <!-- Right Controls & Dan-Ball Classic HUD Stats -->
+    <div class="flex items-center gap-1.5 flex-wrap">
+      <button id="btnPlayPause" type="button" class="ctrl-pill on">运行中</button>
+      <button id="btnStep" type="button" class="ctrl-pill" title="暂停后单步推进 1 帧">单步</button>
+      <button id="btnBgMode" type="button" class="ctrl-pill" title="切换辉光与气压风场可视化">背景: 辉光</button>
+      <button id="btnBorderMode" type="button" class="ctrl-pill" title="切换边界物理规则">边界: 封闭</button>
+      <button id="btnTouchPad" type="button" class="ctrl-pill" title="显示/隐藏屏幕虚拟方向键">虚拟键</button>
+      <button id="btnSpeed" type="button" class="ctrl-pill" title="切换物理模拟倍速 (1x / 2x / 0.5x)">倍速: 1x</button>
+      <button id="btnGridOverlay" type="button" class="ctrl-pill" title="显示/隐藏 4x4 像素建造辅助网格 (快捷键 G)">网格</button>
+      <button id="btnUndo" type="button" class="ctrl-pill" title="撤销上一笔手绘操作 (Ctrl+Z)">撤销</button>
+      <button id="btnRedo" type="button" class="ctrl-pill" title="重做上一笔手绘操作 (Ctrl+Y)">重做</button>
+      <button id="btnSaveCreation" type="button" class="ctrl-pill" title="保存当前手绘作品到本地">存档</button>
+      <button id="btnLoadCreation" type="button" class="ctrl-pill" title="读取上次保存的手绘作品">读档</button>
+      <button id="btnSound" type="button" class="ctrl-pill" title="合成物理音效开关">音效: 关</button>
+      <button id="btnHelp" type="button" class="ctrl-pill" title="查看操作与元素反应说明">说明</button>
+      <button id="btnClearAll" type="button" class="ctrl-pill text-rose-300 border-rose-900/60 hover:bg-rose-950/60">清空</button>
+
+      <div id="hudTelemetry" class="mono-hud text-[11px] sm:text-xs text-gray-200 bg-[#08090d] px-2.5 py-1 rounded border border-[#232736] flex items-center gap-2.5">
+        <span>X <span id="hudX" class="text-white">200</span></span>
+        <span>Y <span id="hudY" class="text-white">150</span></span>
+        <span><span id="hudFps" class="text-lime-400">60</span>FPS</span>
+        <span><span id="hudDots" class="text-amber-300">0</span>DOT</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Three.js Viewport Container -->
+  <main class="flex-1 min-h-0 flex items-center justify-center p-1.5 sm:p-2 bg-[#07080c] relative">
+    <div id="canvasWrap" class="w-full h-full max-w-[1160px] rounded-md relative flex items-center justify-center">
+      <!-- Three.js Canvas Injected Here -->
+
+      <!-- Floating Top-Left Mini Guide Badge -->
+      <div id="modeBadge" class="pointer-events-none absolute top-2 left-2.5 flex flex-wrap items-center gap-2 text-[11px] bg-black/65 backdrop-blur-sm px-2.5 py-1 rounded border border-white/10 text-gray-200">
+        <span id="viewHint">2D 自由手绘 · 左键画笔 / 右键橡皮 · 按住 Ctrl 拖动画直线</span>
+        <span class="text-gray-400 hidden md:inline">| P1(方头): WASD · P2(圆头): 方向键</span>
+      </div>
+      <div id="toastMsg" class="hidden pointer-events-none absolute top-2 right-2.5 text-[11px] font-semibold bg-emerald-900/90 text-emerald-100 px-3 py-1 rounded border border-emerald-400/40 shadow-lg"></div>
+
+
+
+      <!-- On-Screen Touch D-Pad for Player 1 (Toggleable) -->
+      <div id="touchPadOverlay" class="hidden absolute bottom-3 left-3 z-20 flex items-end gap-2">
+        <div class="grid grid-cols-3 gap-1">
+          <div></div>
+          <button type="button" data-key="KeyW" class="dpad-btn">W</button>
+          <div></div>
+          <button type="button" data-key="KeyA" class="dpad-btn">A</button>
+          <button type="button" data-key="KeyS" class="dpad-btn" title="吸收/喷射元素">S</button>
+          <button type="button" data-key="KeyD" class="dpad-btn">D</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Bottom Classic Dan-Ball Element Palette & Brush Controls -->
+  <footer class="bg-[#0e1017] border-t border-[#222634] px-2.5 py-2 shrink-0">
+    <div class="max-w-[1160px] mx-auto flex flex-col gap-1.5">
+      <!-- Brush Size & Active Selection Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="px-2 py-0.5 rounded bg-[#171b27] border border-[#2b3145] text-gray-200">
+            左键主选: <strong id="lblLeftTool" class="text-lime-300">ACID (强酸)</strong>
+          </span>
+          <span class="px-2 py-0.5 rounded bg-[#171b27] border border-[#2b3145] text-gray-300">
+            右键/Alt副选: <strong id="lblRightTool" class="text-sky-300">CLEAR (橡皮)</strong>
+          </span>
+          <span id="lblToolDesc" class="text-gray-400 hidden lg:inline">腐蚀石头/金属/土壤与生物，仅墙壁(BLOCK)、玻璃(GLASS)与防护气泡(BUBBLE)可阻挡</span>
+        </div>
+
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <button type="button" id="btnLineDraw" class="ctrl-pill" title="直线手绘模式（也可按住 Ctrl 拖动；按住 Shift 自动吸附水平/垂直/45°）">直线: 关</button>
+          <button type="button" id="btnRectDraw" class="ctrl-pill" title="矩形框手绘模式（拖动直接拉出规整方框掩体）">矩形</button>
+          <button type="button" id="btnRingDraw" class="ctrl-pill" title="空心圆环手绘模式（一键拉出原图顶部的像素圆环外壳）">圆环</button>
+          <span class="text-gray-400 ml-1">笔刷:</span>
+          <button type="button" data-brush="1" class="brush-btn ctrl-pill" title="精细 1px / 单格 4x4 墙壁">1px</button>
+          <button type="button" data-brush="3" class="brush-btn ctrl-pill on" title="标准 3px / 双格厚墙 (适合手写 N / J)">3px</button>
+          <button type="button" data-brush="6" class="brush-btn ctrl-pill">6px</button>
+          <button type="button" data-brush="12" class="brush-btn ctrl-pill">12px</button>
+          <button type="button" data-brush="28" class="brush-btn ctrl-pill" title="大圆印章（可一键盖出像素圆环墙壁与岩浆球）">28px</button>
+          <div id="cam3DTools" class="hidden items-center gap-1 ml-1 pl-2 border-l border-[#2b3145]">
+            <button type="button" id="btn3DDrawMode" class="ctrl-pill amber-on" title="左键直接在 3D 沙盘平面上绘制粒子">左键: 绘制</button>
+            <button type="button" id="btn3DOrbitMode" class="ctrl-pill" title="左键旋转 3D 视角（右键始终可旋转）">左键: 旋转</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Element Grid (30 Classic Elements + Special Objects + Tools) -->
+      <div id="paletteGrid" class="palette-auto-grid max-h-[124px] overflow-y-auto pr-0.5">
+        <!-- Populated dynamically by JS -->
+      </div>
+    </div>
+  </footer>
+
+  <!-- In-Page Help & Reaction Manual Modal -->
+  <div id="helpModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-[#131722] border border-[#2e354b] rounded-xl max-w-xl w-full p-5 shadow-2xl text-xs sm:text-sm text-gray-200 space-y-3">
+      <div class="flex items-center justify-between border-b border-[#262c3f] pb-2.5">
+        <h2 class="font-bold text-base text-white flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-sm bg-[#d9ff00]"></span>
+          Powder Game 3D 操作与元素指南
+        </h2>
+        <button id="btnCloseHelp" type="button" class="px-2.5 py-1 rounded bg-[#1f2537] hover:bg-[#2c344d] text-gray-200 text-xs font-semibold">关闭</button>
+      </div>
+      <div class="space-y-2 text-xs leading-relaxed text-gray-300 max-h-[65vh] overflow-y-auto pr-1">
+        <p><strong class="text-lime-300">自由手绘指南（还原原版手画体验）：</strong>默认进入纯净 0 DOT 空白画布。选 <strong>墙壁(BLOCK)</strong> 即可像原图玩家一样手写 <code class="text-gray-200">N</code>、<code class="text-gray-200">J</code> 等任意像素掩体（支持开启 <strong>直线</strong> 或按住 <kbd class="px-1 bg-black/40 rounded">Ctrl</kbd> 拉出笔直墙体与顶部的 <code class="text-yellow-300">复制(CLONE)</code> 酸雨横条；切换 <strong>28px 大笔刷</strong> 点一下墙壁、再换小一号笔刷点一下岩浆即可盖出顶部的像素圆环核心；选 <strong>气泡罩(BUBBLE)</strong> 按住拖动可自由拉出任意大小的弹性护盾罩住手绘建筑，按 <kbd class="px-1 bg-black/40 rounded">Ctrl+Z</kbd> 可随时撤销）。也可在顶部下拉框查看预设作品示例。</p>
+        <p><strong class="text-sky-300">2D / 3D 双模式 (Three.js WebGL)：</strong>点击顶部 <strong>3D 立体体素</strong>（快捷键 <kbd class="px-1.5 py-0.5 bg-black/50 rounded border border-gray-600">V</kbd>）即可将整个粉尘世界实时拔高为 3D 体素沙盘。在 3D 模式下：<strong>左键</strong>直接在 3D 空间内射线绘制元素，<strong>右键拖动</strong>自由旋转视角，<strong>Shift+拖动 / 中键</strong>平移，<strong>滚轮</strong>远近缩放。</p>
+        <p><strong class="text-amber-300">双人火柴人操控：</strong>
+          <br/>• <strong>PLAYER 1 (方头)</strong>：<kbd class="px-1 bg-black/40 rounded">A</kbd><kbd class="px-1 bg-black/40 rounded">D</kbd> 左右移动与爬坡，<kbd class="px-1 bg-black/40 rounded">W</kbd> 跳跃；接触火/水/酸/雷/激光/岩浆/冰后头顶染色，按 <kbd class="px-1 bg-black/40 rounded">S</kbd> 发射对应元素！
+          <br/>• <strong>PLAYER 2 (圆头)</strong>：<kbd class="px-1 bg-black/40 rounded">←</kbd><kbd class="px-1 bg-black/40 rounded">→</kbd> 移动，<kbd class="px-1 bg-black/40 rounded">↑</kbd> 跳跃，<kbd class="px-1 bg-black/40 rounded">↓</kbd> 发射元素！
+        </p>
+        <p><strong class="text-purple-300">经典连锁反应：</strong>
+          <br/>• <code class="text-yellow-300">CLONE (复制)</code> 会记住首次接触它的任意粒子并无限生成；<code class="text-cyan-300">FAN</code> 与 <code class="text-lime-200">LASER</code> 会沿你鼠标拖动方向持续吹风或发射激光束。
+          <br/>• <code class="text-yellow-200">THUNDER (雷电)</code> 可沿 <code class="text-slate-300">METAL (金属导线)</code> 和盐水传导，远程引爆 <code class="text-pink-300">C-4</code>、<code class="text-amber-400">GUNPOWDER</code> 与 <code class="text-emerald-400">NITRO</code>。
+          <br/>• <code class="text-green-400">SEED (种子)</code> 落在湿润 <code class="text-amber-700">SOIL (土壤)</code> 上会生长成树；<code class="text-cyan-300">BUBBLE</code> 遇到激光、烈火或剧烈爆炸会破裂，让酸雨倾泻而入！
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. SIMULATION CONSTANTS & ELEMENT DEFINITIONS (400 x 300 Classic Grid)
+      // =========================================================================
+      const GW = 400;
+      const GH = 300;
+      const GSIZE = GW * GH;
+
+      // Coarse Fluid / Air Pressure & Velocity Grid (100 x 75, 4x4 cells per node)
+      const FW = 100;
+      const FH = 75;
+      const FSIZE = FW * FH;
+
+      // Element IDs
+      const EL = {
+        EMPTY: 0,
+        BLOCK: 1,
+        POWDER: 2,
+        WATER: 3,
+        FIRE: 4,
+        SEED: 5,
+        GUNPOWDER: 6,
+        FAN: 7,
+        ICE: 8,
+        CLONE: 9,
+        FIREWORKS: 10,
+        OIL: 11,
+        C4: 12,
+        STONE: 13,
+        MAGMA: 14,
+        ACID: 15,
+        NITRO: 16,
+        LASER: 17,
+        THUNDER: 18,
+        METAL: 19,
+        TORCH: 20,
+        GAS: 21,
+        SOIL: 22,
+        GLASS: 23,
+        BOMB: 24,
+        ANT: 25,
+        WOOD: 26,
+        SALT: 27,
+        SEAWATER: 28,
+        STEAM: 29,
+        VIRUS: 30,
+        SUPERBALL: 31,
+        BIRD: 32,
+        SOAPY: 33
+      };
+
+      // Tool IDs (>= 100 for Objects & Special Manipulation Tools)
+      const TOOL = {
+        CLEAR: 100,
+        AIR: 101,
+        DRAG: 102,
+        PLAYER: 103,
+        FIGHTER: 104,
+        BUBBLE: 105,
+        BOX: 106,
+        BALL: 107,
+        WHEEL: 108
+      };
+
+      // Palette Metadata (Authentic Dan-Ball Powder Game Roster)
+      const PALETTE_ITEMS = [
+        { id: EL.POWDER,    label: 'POWDER',   cn: '粉尘',   hex: '#ebd5a7', desc: '轻质可燃粉尘，极易被爆炸气浪与风扇卷起漩涡' },
+        { id: EL.WATER,     label: 'WATER',    cn: '水',     hex: '#2563eb', desc: '流动液体，灭火、冷却岩浆成石、滋润土壤与溶解盐' },
+        { id: EL.FIRE,      label: 'FIRE',     cn: '火焰',   hex: '#ff4500', desc: '上升热气流，引燃火药/油/瓦斯/C-4，融化冰块' },
+        { id: EL.SEED,      label: 'SEED',     cn: '种子',   hex: '#22c55e', desc: '接触土壤或水分后向上分枝生长为绿树，可被点燃' },
+        { id: EL.GUNPOWDER, label: 'GUNPOWDR', cn: '火药',   hex: '#78716c', desc: '遇火、激光或雷电立即产生爆轰冲击波与烈焰' },
+        { id: EL.FAN,       label: 'FAN',      cn: '风扇',   hex: '#38bdf8', desc: '固态风源，沿鼠标绘制拖动方向持续吹出强劲气流' },
+        { id: EL.ICE,       label: 'ICE',      cn: '冰',     hex: '#a5f3fc', desc: '冻结邻近水源，遇高温火焰或激光融化为水' },
+        { id: EL.CLONE,     label: 'CLONE',    cn: '复制',   hex: '#eab308', desc: '经典金色复制块：记住首个接触的元素并无限复制喷出' },
+        { id: EL.FIREWORKS, label: 'FIREWORK', cn: '烟花',   hex: '#f472b6', desc: '受热升空并在高空绽放五彩烟火粒子' },
+        { id: EL.OIL,       label: 'OIL',      cn: '燃油',   hex: '#92400e', desc: '浮于水面的易燃液体，点燃后持久猛烈燃烧' },
+        { id: EL.C4,        label: 'C-4',      cn: '炸药',   hex: '#fda4af', desc: '高威力塑胶炸药，悬空固定，引爆产生巨型气浪' },
+        { id: EL.STONE,     label: 'STONE',    cn: '石头',   hex: '#94a3b8', desc: '重质碎石堆叠成拱，极高温融为岩浆，可被强酸腐蚀' },
+        { id: EL.MAGMA,     label: 'MAGMA',    cn: '岩浆',   hex: '#ff5511', desc: '粘稠炽热熔岩，引燃万物，遇水沸腾凝结成石' },
+        { id: EL.ACID,      label: 'ACID',     cn: '强酸',   hex: '#d9ff00', desc: '原图标志荧光强酸，溶解岩石金属生物，墙壁/玻璃/气泡可挡' },
+        { id: EL.NITRO,     label: 'NITRO',    cn: '硝化甘油', hex: '#10b981', desc: '极不稳定绿色液体，剧烈撞击或受热即连环爆轰' },
+        { id: EL.LASER,     label: 'LASER',    cn: '激光',   hex: '#fef08a', desc: '沿拖动方向射出高能光束，穿透空气、烧穿物质并击破气泡' },
+        { id: EL.THUNDER,   label: 'THUNDER',  cn: '雷电',   hex: '#fef9c3', desc: '曲折劈下的闪电，可沿金属线与盐水导电引爆炸药' },
+        { id: EL.METAL,     label: 'METAL',    cn: '金属',   hex: '#64748b', desc: '坚固导电金属，用于搭建电路引线，会被强酸与盐水腐蚀' },
+        { id: EL.TORCH,     label: 'TORCH',    cn: '火把',   hex: '#fb923c', desc: '永不熄灭的固定火源，持续产生火焰与上升热流' },
+        { id: EL.GAS,       label: 'GAS',      cn: '瓦斯',   hex: '#c084fc', desc: '轻质弥散可燃气体，遇明火瞬间爆燃' },
+        { id: EL.SOIL,      label: 'SOIL',     cn: '土壤',   hex: '#a16207', desc: '吸水变湿润泥土，是种子生根发芽的理想基质' },
+        { id: EL.GLASS,     label: 'GLASS',    cn: '玻璃',   hex: '#67e8f9', desc: '耐强酸透明屏障，但在剧烈爆炸高压冲击波下会碎裂' },
+        { id: EL.SALT,      label: 'SALT',     cn: '盐',     hex: '#f8fafc', desc: '白色结晶粉末，溶于水生成可导电的盐水(SEAWATER)' },
+        { id: EL.BOMB,      label: 'BOMB',     cn: '炸弹丸', hex: '#4ade80', desc: '接触任何其他元素即刻将其转化为剧烈爆炸火花' },
+        { id: EL.ANT,       label: 'ANT',      cn: '蚂蚁',   hex: '#ef4444', desc: '生命自动机生物，在土壤与岩石中自动挖掘迷宫通道' },
+        { id: EL.VIRUS,     label: 'VIRUS',    cn: '病毒',   hex: '#d946ef', desc: '经典紫红病毒：感染邻近物质并潜伏增殖，随后集体突变为宿主物质' },
+        { id: EL.SUPERBALL, label: 'SUPRBALL', cn: '超弹粒', hex: '#34d399', desc: '超高弹性粒子，碰撞墙壁与斜面会持续高速反弹跳跃' },
+        { id: EL.BIRD,      label: 'BIRD',     cn: '飞鸟',   hex: '#fde047', desc: '集群飞行的飞鸟粒子，会在空中盘旋、停靠树木并躲避火焰爆炸' },
+        { id: EL.SOAPY,     label: 'SOAPY',    cn: '肥皂水', hex: '#93c5fd', desc: '淡蓝肥皂液，受到风扇(FAN)或气压(AIR)吹拂时自动吹出真实防护气泡' },
+        { id: EL.BLOCK,     label: 'BLOCK',    cn: '墙壁',   hex: '#9ca3af', desc: '对齐 4x4 网格的坚不可摧灰墙，隔绝一切爆炸、强酸与气流' },
+        { id: TOOL.BUBBLE,  label: 'BUBBLE',   cn: '气泡罩', hex: '#2dd4bf', desc: '生成弹性封闭防护气泡环，排开强酸雨与粉尘（原图右侧护盾）' },
+        { id: TOOL.PLAYER,  label: 'PLAYER',   cn: '玩家',   hex: '#ffffff', desc: '放置 P1(方头 WASD) 与 P2(圆头 方向键)，最多同时存在 2 名玩家' },
+        { id: TOOL.FIGHTER, label: 'FIGHTER',  cn: '格斗人', hex: '#fb7185', desc: '放置自主跳跃格斗的火柴人，会飞踢其他格斗人与玩家' },
+        { id: TOOL.BOX,     label: 'BOX',      cn: '木箱',   hex: '#d97706', desc: '可被玩家踢动与气浪掀飞的物理刚体方箱，可燃烧' },
+        { id: TOOL.BALL,    label: 'BALL',     cn: '弹力球', hex: '#facc15', desc: '高弹性物理球体，玩家可踢球互动并吸收元素属性' },
+        { id: TOOL.WHEEL,   label: 'WHEEL',    cn: '风车轮', hex: '#cbd5e1', desc: '带中心转轴的十字叶片轮，受水流或落沙冲击会持续旋转' },
+        { id: TOOL.AIR,     label: 'AIR',      cn: '气压',   hex: '#818cf8', desc: '操控空气动力学：左键制造正压冲击波，右键制造真空吸力' },
+        { id: TOOL.DRAG,    label: 'DRAG',     cn: '拖拽',   hex: '#e2e8f0', desc: '用鼠标直接抓取并甩动火柴人、气泡罩、球体或粉尘团' },
+        { id: TOOL.CLEAR,   label: 'CLEAR',    cn: '橡皮擦', hex: '#f43f5e', desc: '清除画笔范围内的墙壁(BLOCK)、所有粒子以及特殊物理实体' }
+      ];
+
+      // Base RGB Lookup + Glow Intensity + 3D Extrusion Height per Element ID
+      const EL_R = new Uint8Array(40);
+      const EL_G = new Uint8Array(40);
+      const EL_B = new Uint8Array(40);
+      const EL_GLOW = new Uint8Array(40);
+      const EL_ZHEIGHT = new Float32Array(40);
+      const EL_IS_SOLID = new Uint8Array(40);
+      const EL_IS_LIQUID = new Uint8Array(40);
+
+      function regEl(id, r, g, b, glow, zh, solid, liquid) {
+        EL_R[id] = r; EL_G[id] = g; EL_B[id] = b;
+        EL_GLOW[id] = glow;
+        EL_ZHEIGHT[id] = zh;
+        EL_IS_SOLID[id] = solid ? 1 : 0;
+        EL_IS_LIQUID[id] = liquid ? 1 : 0;
+      }
+
+      regEl(EL.EMPTY,     0,   0,   0,   0,   0,  false, false);
+      regEl(EL.BLOCK,     162, 165, 172, 0,   20, true,  false);
+      regEl(EL.POWDER,    235, 213, 167, 0,   6,  false, false);
+      regEl(EL.WATER,     38,  108, 245, 35,  7,  false, true);
+      regEl(EL.FIRE,      255, 95,  15,  245, 8,  false, false);
+      regEl(EL.SEED,      52,  211, 88,  30,  7,  false, false);
+      regEl(EL.GUNPOWDER, 122, 114, 108, 0,   6,  false, false);
+      regEl(EL.FAN,       56,  189, 248, 70,  14, true,  false);
+      regEl(EL.ICE,       165, 243, 252, 45,  13, true,  false);
+      regEl(EL.CLONE,     228, 178, 20,  65,  16, true,  false);
+      regEl(EL.FIREWORKS, 244, 114, 182, 85,  7,  false, false);
+      regEl(EL.OIL,       158, 78,  22,  15,  7,  false, true);
+      regEl(EL.C4,        251, 152, 168, 25,  14, true,  false);
+      regEl(EL.STONE,     142, 154, 170, 0,   9,  false, false);
+      regEl(EL.MAGMA,     255, 88,  20,  235, 11, false, true);
+      regEl(EL.ACID,      218, 255, 12,  220, 8,  false, true);
+      regEl(EL.NITRO,     16,  215, 128, 110, 7,  false, true);
+      regEl(EL.LASER,     248, 255, 120, 255, 9,  false, false);
+      regEl(EL.THUNDER,   255, 253, 190, 255, 11, false, false);
+      regEl(EL.METAL,     100, 116, 139, 15,  15, true,  false);
+      regEl(EL.TORCH,     251, 146, 60,  200, 14, true,  false);
+      regEl(EL.GAS,       192, 132, 252, 75,  5,  false, false);
+      regEl(EL.SOIL,      156, 98,  24,  0,   8,  false, false);
+      regEl(EL.GLASS,     115, 235, 252, 60,  16, true,  false);
+      regEl(EL.BOMB,      74,  222, 128, 100, 7,  false, false);
+      regEl(EL.ANT,       239, 68,  68,  40,  7,  false, false);
+      regEl(EL.WOOD,      44,  168, 66,  15,  11, true,  false);
+      regEl(EL.SALT,      245, 248, 252, 10,  6,  false, false);
+      regEl(EL.SEAWATER,  58,  138, 255, 45,  7,  false, true);
+      regEl(EL.STEAM,     205, 225, 245, 25,  5,  false, false);
+      regEl(EL.VIRUS,     217, 70,  239, 130, 8,  false, false);
+      regEl(EL.SUPERBALL, 52,  211, 153, 60,  8,  false, false);
+      regEl(EL.BIRD,      253, 224, 71,  45,  8,  false, false);
+      regEl(EL.SOAPY,     147, 197, 253, 35,  7,  false, true);
+
+      // =========================================================================
+      // 2. TYPED-ARRAY SIMULATION STATE & FLUID FIELD
+      // =========================================================================
+      const gridType = new Uint8Array(GSIZE);     // Element ID
+      const gridMeta = new Uint8Array(GSIZE);     // Clone target / life / wetness / charge / direction
+      const gridLife = new Uint8Array(GSIZE);     // Timer / temperature / spark hue
+      const gridVx   = new Float32Array(GSIZE);   // Sub-cell velocity X
+      const gridVy   = new Float32Array(GSIZE);   // Sub-cell velocity Y
+      const gridStamp = new Uint8Array(GSIZE);    // Frame parity stamp so a cell moves once per step
+
+      // Coarse Air Fluid Grid (Navier-Stokes style pressure & velocity)
+      let airVx  = new Float32Array(FSIZE);
+      let airVy  = new Float32Array(FSIZE);
+      let airP   = new Float32Array(FSIZE);
+      let airVxN = new Float32Array(FSIZE);
+      let airVyN = new Float32Array(FSIZE);
+      let airPN  = new Float32Array(FSIZE);
+      const airBlock = new Uint8Array(FSIZE);
+
+      // Special Objects Lists
+      const players = [];   // Max 2: slot 0 = Square Head (WASD), slot 1 = Circle Head (Arrows)
+      const fighters = [];  // Max 25 autonomous stickmen
+      const bubbles = [];   // Elastic closed-loop or arch force-field membranes
+      const boxes = [];     // Rigid physics boxes
+      const balls = [];     // Bouncy element-absorbing balls
+      const wheels = [];    // Spinning paddle wheels
+
+      // Simulation Runtime State
+      let isPaused = false;
+      let stepOnce = false;
+      let frameTick = 0;
+      let activeDotCount = 0;
+      let bgMode = 1;       // 0: 纯黑, 1: 辉光(Glow), 2: 气压(Air), 3: 风向线(Line)
+      let borderMode = 0;   // 0: 封闭(Wall), 1: 环绕(Loop), 2: 虚空(Void)
+      let viewMode = '2d';  // '2d' | '3d'
+      let left3DAction = 'draw'; // 'draw' | 'orbit'
+
+      let selectedLeft = EL.BLOCK;
+      let selectedRight = TOOL.CLEAR;
+      let brushRadius = 3;
+      let lineDrawMode = false;
+      let shapeDrawMode = 'free'; // 'free' | 'line' | 'rect' | 'ring'
+      let showGridOverlay = false;
+      let simSpeedMode = 1; // 1 = 1x, 2 = 2x, 0 = 0.5x
+      const undoStack = [];
+      const redoStack = [];
+      const MAX_UNDO = 20;
+      const zoom2D = { scale: 1.0, panX: 0, panY: 0, goalScale: 1.0, goalPanX: 0, goalPanY: 0 };
+
+      // =========================================================================
+      // 3. SYNTHESIZED RETRO WEB AUDIO ENGINE (Optional, User-Toggled)
+      // =========================================================================
+      let audioCtx = null;
+      let soundEnabled = false;
+      let lastSfxTime = { boom: 0, zap: 0, sizzle: 0, jump: 0 };
+
+      function ensureAudio() {
+        if (!soundEnabled) return null;
+        if (!audioCtx) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (Ctx) audioCtx = new Ctx();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+        return audioCtx;
+      }
+
+      function playSfx(kind) {
+        if (!soundEnabled) return;
+        const now = performance.now();
+        if (now - (lastSfxTime[kind] || 0) < (kind === 'sizzle' ? 110 : 65)) return;
+        lastSfxTime[kind] = now;
+        const ctx = ensureAudio();
+        if (!ctx) return;
+
+        const t = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+
+        if (kind === 'boom') {
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(125, t);
+          osc.frequency.exponentialRampToValueAtTime(28, t + 0.24);
+          gain.gain.setValueAtTime(0.14, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+          osc.connect(gain).connect(ctx.destination);
+          osc.start(t);
+          osc.stop(t + 0.26);
+        } else if (kind === 'zap') {
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(920, t);
+          osc.frequency.exponentialRampToValueAtTime(190, t + 0.09);
+          gain.gain.setValueAtTime(0.07, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+          osc.connect(gain).connect(ctx.destination);
+          osc.start(t);
+          osc.stop(t + 0.11);
+        } else if (kind === 'sizzle') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(1400 + Math.random() * 800, t);
+          gain.gain.setValueAtTime(0.025, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+          osc.connect(gain).connect(ctx.destination);
+          osc.start(t);
+          osc.stop(t + 0.055);
+        } else if (kind === 'jump') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(280, t);
+          osc.frequency.exponentialRampToValueAtTime(580, t + 0.09);
+          gain.gain.setValueAtTime(0.07, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+          osc.connect(gain).connect(ctx.destination);
+          osc.start(t);
+          osc.stop(t + 0.11);
+        }
+      }
+
+      // =========================================================================
+      // 4. GRID HELPERS & CHEMICAL/PHYSICAL PRIMITIVES
+      // =========================================================================
+      function inBounds(x, y) {
+        return x >= 0 && x < GW && y >= 0 && y < GH;
+      }
+
+      function wrapX(x) {
+        if (borderMode === 1) return (x + GW) % GW;
+        return x;
+      }
+
+      function wrapY(y) {
+        if (borderMode === 1) return (y + GH) % GH;
+        return y;
+      }
+
+      function setCell(x, y, type, meta, life, vx, vy) {
+        if (x < 0 || x >= GW || y < 0 || y >= GH) return;
+        const i = y * GW + x;
+        gridType[i] = type;
+        gridMeta[i] = meta || 0;
+        gridLife[i] = life || 0;
+        gridVx[i] = vx || 0;
+        gridVy[i] = vy || 0;
+      }
+
+      function clearCell(i) {
+        gridType[i] = 0;
+        gridMeta[i] = 0;
+        gridLife[i] = 0;
+        gridVx[i] = 0;
+        gridVy[i] = 0;
+      }
+
+      function swapCells(i1, i2, parity) {
+        const t = gridType[i1], m = gridMeta[i1], l = gridLife[i1], vx = gridVx[i1], vy = gridVy[i1];
+        gridType[i1] = gridType[i2];
+        gridMeta[i1] = gridMeta[i2];
+        gridLife[i1] = gridLife[i2];
+        gridVx[i1] = gridVx[i2];
+        gridVy[i1] = gridVy[i2];
+
+        gridType[i2] = t;
+        gridMeta[i2] = m;
+        gridLife[i2] = l;
+        gridVx[i2] = vx;
+        gridVy[i2] = vy;
+        gridStamp[i2] = parity;
+      }
+
+      function isAirWallOccluded(x0, y0, x1, y1) {
+        const dx = x1 - x0, dy = y1 - y0;
+        const steps = Math.max(Math.abs(dx), Math.abs(dy));
+        if (steps <= 1) return false;
+        for (let st = 1; st < steps; st += 2) {
+          const sx = (x0 + (dx * st) / steps) | 0;
+          const sy = (y0 + (dy * st) / steps) | 0;
+          if (!inBounds(sx, sy)) return true;
+          const t = gridType[sy * GW + sx];
+          if (t === EL.BLOCK || t === EL.GLASS || t === EL.METAL || t === EL.CLONE || t === EL.ICE) {
+            return true;
+          }
+        }
+        return false;
+      }
+
+      function addAirImpulse(gx, gy, dvx, dvy, dp) {
+        const fx = gx >> 2;
+        const fy = gy >> 2;
+        if (fx < 0 || fx >= FW || fy < 0 || fy >= FH) return;
+        const fi = fy * FW + fx;
+        if (airBlock[fi]) return;
+        airVx[fi] = Math.max(-18, Math.min(18, airVx[fi] + dvx));
+        airVy[fi] = Math.max(-18, Math.min(18, airVy[fi] + dvy));
+        airP[fi]  = Math.max(-25, Math.min(25, airP[fi] + dp));
+      }
+
+      function triggerExplosion(cx, cy, radius, power) {
+        playSfx('boom');
+        const r2 = radius * radius;
+        for (let dy = -radius; dy <= radius; dy++) {
+          const y = cy + dy;
+          if (y < 1 || y >= GH - 1) continue;
+          for (let dx = -radius; dx <= radius; dx++) {
+            const d2 = dx * dx + dy * dy;
+            if (d2 > r2) continue;
+            const x = cx + dx;
+            if (x < 1 || x >= GW - 1) continue;
+            const idx = y * GW + x;
+            const t = gridType[idx];
+            if (t === EL.BLOCK || t === EL.CLONE || t === EL.TORCH) continue;
+            if (isAirWallOccluded(cx, cy, x, y)) continue;
+
+            const dist = Math.sqrt(d2) + 0.5;
+            const nx = dx / dist;
+            const ny = dy / dist;
+
+            if (dx % 2 === 0 && dy % 2 === 0) {
+              addAirImpulse(x, y, nx * power * 1.4, ny * power * 1.4, power * 1.8);
+            }
+
+            if (t === EL.GLASS) {
+              if (power > 4.5 && Math.random() < 0.7) {
+                setCell(x, y, EL.STONE, 0, 0, nx * power * 0.6, ny * power * 0.6);
+              }
+              continue;
+            }
+            if (t === EL.METAL && power < 9) continue;
+
+            if (t === EL.C4 || t === EL.GUNPOWDER || t === EL.NITRO) {
+              // Chain reaction!
+              setCell(x, y, EL.FIRE, 1, 25 + ((Math.random() * 25) | 0), nx * power, ny * power);
+              addAirImpulse(x, y, nx * power * 2, ny * power * 2, power * 2.5);
+            } else if (d2 < r2 * 0.45) {
+              if (Math.random() < 0.72) {
+                setCell(x, y, EL.FIRE, 0, 18 + ((Math.random() * 28) | 0), nx * power * 0.9, ny * power * 0.9 - 0.6);
+              } else {
+                clearCell(idx);
+              }
+            } else if (t !== EL.EMPTY && !EL_IS_SOLID[t]) {
+              gridVx[idx] += nx * power * 0.85;
+              gridVy[idx] += ny * power * 0.85;
+            }
+          }
+        }
+
+        // Affect bubbles, boxes, balls, fighters, players
+        for (let b = bubbles.length - 1; b >= 0; b--) {
+          const bub = bubbles[b];
+          for (let k = 0; k < bub.nodes.length; k++) {
+            const n = bub.nodes[k];
+            const dx = n.x - cx, dy = n.y - cy;
+            const d2 = dx * dx + dy * dy;
+            if (d2 < (radius + 14) * (radius + 14)) {
+              const d = Math.sqrt(d2) + 0.5;
+              n.vx += (dx / d) * power * 1.2;
+              n.vy += (dy / d) * power * 1.2;
+              if (power >= 7 && d < radius * 0.85) {
+                bub.popped = true;
+              }
+            }
+          }
+        }
+      }
+
+      function castLaserBeam(x0, y0, dirAngle, maxSteps) {
+        let x = x0 + 0.5;
+        let y = y0 + 0.5;
+        let dx = Math.cos(dirAngle);
+        let dy = Math.sin(dirAngle);
+        let bounces = 0;
+
+        for (let s = 0; s < maxSteps; s++) {
+          x += dx;
+          y += dy;
+          const ix = x | 0;
+          const iy = y | 0;
+          if (ix < 1 || ix >= GW - 1 || iy < 1 || iy >= GH - 1) break;
+          const idx = iy * GW + ix;
+          const t = gridType[idx];
+
+          // Check bubble hit -> laser pops bubble!
+          for (let b = 0; b < bubbles.length; b++) {
+            const bub = bubbles[b];
+            if (bub.popped) continue;
+            for (let k = 0; k < bub.nodes.length; k++) {
+              const n = bub.nodes[k];
+              if (Math.abs(n.x - ix) < 3.2 && Math.abs(n.y - iy) < 3.2) {
+                bub.popped = true;
+              }
+            }
+          }
+
+          if (t === EL.EMPTY || t === EL.LASER) {
+            setCell(ix, iy, EL.LASER, ((dirAngle + Math.PI) / (2 * Math.PI) * 255) | 0, 5, 0, 0);
+          } else if (t === EL.BLOCK || t === EL.CLONE) {
+            break;
+          } else if ((t === EL.GLASS || t === EL.METAL) && bounces < 2) {
+            dx = -dx;
+            bounces++;
+          } else if (t === EL.C4 || t === EL.GUNPOWDER || t === EL.NITRO) {
+            triggerExplosion(ix, iy, t === EL.C4 ? 22 : 13, t === EL.C4 ? 9 : 6);
+            break;
+          } else if (t === EL.STONE) {
+            setCell(ix, iy, EL.MAGMA, 0, 120, 0, 0);
+            break;
+          } else if (t === EL.ICE) {
+            setCell(ix, iy, EL.WATER, 0, 0, 0, 0);
+          } else if (t === EL.WATER) {
+            setCell(ix, iy, EL.STEAM, 0, 55, 0, -0.6);
+            break;
+          } else {
+            setCell(ix, iy, EL.FIRE, 0, 26, 0, -0.5);
+            if (s % 3 === 0) break;
+          }
+        }
+      }
+
+      function castThunderBolt(startX, startY) {
+        playSfx('zap');
+        let x = startX;
+        let y = startY;
+        for (let step = 0; step < 190; step++) {
+          x += ((Math.random() * 5) | 0) - 2;
+          y += 1 + ((Math.random() * 2) | 0);
+          if (x < 1 || x >= GW - 1 || y < 1 || y >= GH - 1) break;
+          const idx = y * GW + x;
+          const t = gridType[idx];
+          if (t === EL.EMPTY) {
+            setCell(x, y, EL.THUNDER, 0, 6, 0, 0);
+            if (x + 1 < GW && gridType[idx + 1] === EL.EMPTY && Math.random() < 0.45) {
+              setCell(x + 1, y, EL.THUNDER, 0, 4, 0, 0);
+            }
+          } else if (t === EL.METAL || t === EL.SEAWATER || t === EL.WATER) {
+            // Electrify conductive network!
+            electrifyConductor(x, y);
+            triggerExplosion(x, y, 5, 3.2);
+            break;
+          } else if (t === EL.C4 || t === EL.GUNPOWDER || t === EL.NITRO) {
+            triggerExplosion(x, y, t === EL.C4 ? 24 : 15, t === EL.C4 ? 10 : 6.5);
+            break;
+          } else {
+            if (t !== EL.BLOCK && t !== EL.CLONE) {
+              triggerExplosion(x, y, 6, 3.8);
+            }
+            break;
+          }
+        }
+      }
+
+      function electrifyConductor(sx, sy) {
+        const queueX = [sx];
+        const queueY = [sy];
+        let head = 0;
+        let visited = 0;
+        while (head < queueX.length && visited < 420) {
+          const cx = queueX[head];
+          const cy = queueY[head];
+          head++;
+          visited++;
+          const dirs = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]];
+          for (let d = 0; d < dirs.length; d++) {
+            const nx = cx + dirs[d][0];
+            const ny = cy + dirs[d][1];
+            if (nx < 1 || nx >= GW - 1 || ny < 1 || ny >= GH - 1) continue;
+            const ni = ny * GW + nx;
+            const nt = gridType[ni];
+            if ((nt === EL.METAL || nt === EL.SEAWATER || nt === EL.WATER) && gridLife[ni] < 10) {
+              gridLife[ni] = 18; // Charged glow timer!
+              queueX.push(nx);
+              queueY.push(ny);
+            } else if (nt === EL.C4 || nt === EL.GUNPOWDER || nt === EL.NITRO) {
+              triggerExplosion(nx, ny, nt === EL.C4 ? 24 : 14, nt === EL.C4 ? 10 : 6);
+            } else if (nt === EL.EMPTY && Math.random() < 0.06) {
+              setCell(nx, ny, EL.THUNDER, 0, 4, 0, 0);
+            }
+          }
+        }
+      }
+
+      // =========================================================================
+      // 5. COARSE FLUID / AIR PRESSURE SOLVER
+      // =========================================================================
+      function stepFluidGrid() {
+        // 1) Scan full 4x4 subgrid so even 1px-3px GLASS / METAL / ICE / BLOCK walls seal containers airtightly!
+        for (let fy = 0; fy < FH; fy++) {
+          const baseGy = fy << 2;
+          const fRow = fy * FW;
+          for (let fx = 0; fx < FW; fx++) {
+            const baseGx = fx << 2;
+            let solidCnt = 0;
+            for (let sy = 0; sy < 4; sy++) {
+              const gRow = (baseGy + sy) * GW + baseGx;
+              for (let sx = 0; sx < 4; sx++) {
+                const t = gridType[gRow + sx];
+                if (EL_IS_SOLID[t] && t !== EL.FAN && t !== EL.TORCH) {
+                  solidCnt++;
+                }
+              }
+            }
+            const isClosedEdge = (borderMode === 0) && (fx === 0 || fx === FW - 1 || fy === 0 || fy === FH - 1);
+            const blocked = (isClosedEdge || solidCnt >= 3) ? 1 : 0;
+            const fi = fRow + fx;
+            airBlock[fi] = blocked;
+            if (blocked) {
+              airVx[fi] = 0;
+              airVy[fi] = 0;
+              airP[fi] = 0;
+            }
+          }
+        }
+
+        // 2) Velocity update with Neumann zero-gradient wall pressure reflection & no-penetration clamping
+        for (let fy = 1; fy < FH - 1; fy++) {
+          const row = fy * FW;
+          for (let fx = 1; fx < FW - 1; fx++) {
+            const i = row + fx;
+            if (airBlock[i]) {
+              airVxN[i] = 0;
+              airVyN[i] = 0;
+              airPN[i] = 0;
+              continue;
+            }
+            const bL = airBlock[i - 1], bR = airBlock[i + 1];
+            const bU = airBlock[i - FW], bD = airBlock[i + FW];
+
+            // Neumann boundary: wall reflects cell's own pressure (zero normal gradient => zero ghost wall suction!)
+            const pC = airP[i];
+            const pL = bL ? pC : airP[i - 1];
+            const pR = bR ? pC : airP[i + 1];
+            const pU = bU ? pC : airP[i - FW];
+            const pD = bD ? pC : airP[i + FW];
+
+            let vx = airVx[i] + (pL - pR) * 0.24;
+            let vy = airVy[i] + (pU - pD) * 0.24;
+
+            // Viscosity smoothing strictly among open (non-wall) neighbors
+            let sumVx = 0, sumVy = 0, openN = 0;
+            if (!bL) { sumVx += airVx[i - 1]; sumVy += airVy[i - 1]; openN++; }
+            if (!bR) { sumVx += airVx[i + 1]; sumVy += airVy[i + 1]; openN++; }
+            if (!bU) { sumVx += airVx[i - FW]; sumVy += airVy[i - FW]; openN++; }
+            if (!bD) { sumVx += airVx[i + FW]; sumVy += airVy[i + FW]; openN++; }
+            if (openN > 0) {
+              const w = 0.14 / openN;
+              vx = vx * 0.86 + sumVx * w;
+              vy = vy * 0.86 + sumVy * w;
+            }
+
+            // No-penetration boundary clamping against container walls
+            if (bL && vx < 0) vx = 0;
+            if (bR && vx > 0) vx = 0;
+            if (bU && vy < 0) vy = 0;
+            if (bD && vy > 0) vy = 0;
+
+            vx *= 0.965;
+            vy *= 0.965;
+            airVxN[i] = Math.abs(vx) < 0.008 ? 0 : vx;
+            airVyN[i] = Math.abs(vy) < 0.008 ? 0 : vy;
+          }
+        }
+
+        // 3) Divergence -> Pressure update with zero normal flux across walls
+        for (let fy = 1; fy < FH - 1; fy++) {
+          const row = fy * FW;
+          for (let fx = 1; fx < FW - 1; fx++) {
+            const i = row + fx;
+            if (airBlock[i]) {
+              airPN[i] = 0;
+              continue;
+            }
+            const vL = airBlock[i - 1] ? 0 : airVxN[i - 1];
+            const vR = airBlock[i + 1] ? 0 : airVxN[i + 1];
+            const vU = airBlock[i - FW] ? 0 : airVyN[i - FW];
+            const vD = airBlock[i + FW] ? 0 : airVyN[i + FW];
+            const div = (vL - vR) + (vU - vD);
+            const nextP = (airP[i] + div * 0.23) * 0.945;
+            airPN[i] = Math.abs(nextP) < 0.008 ? 0 : nextP;
+          }
+        }
+
+        // Swap buffers
+        let tmp = airVx; airVx = airVxN; airVxN = tmp;
+        tmp = airVy; airVy = airVyN; airVyN = tmp;
+        tmp = airP;  airP  = airPN;  airPN  = tmp;
+      }
+
+      // =========================================================================
+      // 6. PARTICLE CELLULAR AUTOMATA & COUPLING STEP
+      // =========================================================================
+      function stepParticles() {
+        const parity = (frameTick & 1) ? 1 : 2;
+        let dots = 0;
+
+        // Alternate horizontal scan order each frame to eliminate left/right bias
+        const leftToRight = (frameTick & 1) === 0;
+
+        for (let y = GH - 1; y >= 0; y--) {
+          const rowOffset = y * GW;
+          for (let stepX = 0; stepX < GW; stepX++) {
+            const x = leftToRight ? stepX : (GW - 1 - stepX);
+            const i = rowOffset + x;
+            const t = gridType[i];
+            if (t === EL.EMPTY) continue;
+            dots++;
+            if (gridStamp[i] === parity) continue;
+            gridStamp[i] = parity;
+
+            // Static Solids First
+            if (t === EL.BLOCK) continue;
+
+            if (t === EL.CLONE) {
+              let target = gridMeta[i];
+              const dirs = [[0,-1],[0,1],[-1,0],[1,0]];
+              if (target === 0) {
+                for (let d = 0; d < 4; d++) {
+                  const nx = x + dirs[d][0], ny = y + dirs[d][1];
+                  if (!inBounds(nx, ny)) continue;
+                  const nt = gridType[ny * GW + nx];
+                  if (nt !== EL.EMPTY && nt !== EL.BLOCK && nt !== EL.CLONE) {
+                    target = nt;
+                    gridMeta[i] = target;
+                    break;
+                  }
+                }
+              } else if (Math.random() < 0.085) {
+                // Spawn cloned element with natural velocity dispersion (organic starry scatter)
+                const prefOrder = [1, 2, 3, 0];
+                for (let k = 0; k < 4; k++) {
+                  const d = dirs[prefOrder[(k + frameTick + x) & 3]];
+                  const nx = x + d[0], ny = y + d[1];
+                  if (inBounds(nx, ny) && gridType[ny * GW + nx] === EL.EMPTY) {
+                    const life = (target === EL.FIRE) ? 35 : (target === EL.LASER ? 8 : (target === EL.THUNDER ? 6 : 0));
+                    setCell(nx, ny, target, 0, life, (Math.random() - 0.5) * 0.85, d[1] * (0.2 + Math.random() * 1.45));
+                    gridStamp[ny * GW + nx] = parity;
+                    break;
+                  }
+                }
+              }
+              continue;
+            }
+
+            if (t === EL.TORCH) {
+              if (y > 1 && Math.random() < 0.45) {
+                const ox = x + (((Math.random() * 3) | 0) - 1);
+                const oy = y - 1;
+                if (inBounds(ox, oy) && gridType[oy * GW + ox] === EL.EMPTY) {
+                  setCell(ox, oy, EL.FIRE, 0, 22 + ((Math.random() * 18) | 0), 0, -0.5);
+                }
+              }
+              continue;
+            }
+
+            if (t === EL.FAN) {
+              const ang = (gridMeta[i] / 255) * Math.PI * 2;
+              addAirImpulse(x, y, Math.cos(ang) * 0.85, Math.sin(ang) * 0.85, 0.3);
+              continue;
+            }
+
+            if (t === EL.METAL || t === EL.GLASS || t === EL.C4 || t === EL.WOOD) {
+              if (gridLife[i] > 0) gridLife[i]--;
+              if (t === EL.WOOD && gridMeta[i] > 0) {
+                // Burning wood
+                gridMeta[i]--;
+                if (Math.random() < 0.25 && y > 0 && gridType[(y - 1) * GW + x] === EL.EMPTY) {
+                  setCell(x, y - 1, EL.FIRE, 0, 24, 0, -0.4);
+                }
+                if (gridMeta[i] === 0) setCell(x, y, EL.FIRE, 0, 18, 0, -0.4);
+              }
+              continue;
+            }
+
+            if (t === EL.ICE) {
+              if (Math.random() < 0.04) {
+                const dx = (((Math.random() * 3) | 0) - 1);
+                const dy = (((Math.random() * 3) | 0) - 1);
+                const nx = x + dx, ny = y + dy;
+                if (inBounds(nx, ny)) {
+                  const ni = ny * GW + nx;
+                  const nt = gridType[ni];
+                  if (nt === EL.WATER && Math.random() < 0.15) {
+                    setCell(nx, ny, EL.ICE, 0, 0, 0, 0);
+                  } else if (nt === EL.FIRE || nt === EL.MAGMA || nt === EL.STEAM) {
+                    setCell(x, y, EL.WATER, 0, 0, 0, 0);
+                  }
+                }
+              }
+              continue;
+            }
+
+            if (t === EL.LASER || t === EL.THUNDER) {
+              if (gridLife[i] <= 1) {
+                clearCell(i);
+              } else {
+                gridLife[i]--;
+              }
+              continue;
+            }
+
+            if (t === EL.BIRD) {
+              // Flocking aerial boid particle!
+              const fiB = ((y >> 2) * FW) + (x >> 2);
+              let bvx = gridVx[i] || (Math.random() < 0.5 ? 1.1 : -1.1);
+              let bvy = gridVy[i] || -0.3;
+              bvx += airVx[fiB] * 0.12 + Math.sin(frameTick * 0.07 + y * 0.1) * 0.08;
+              bvy += airVy[fiB] * 0.12 + Math.cos(frameTick * 0.09 + x * 0.08) * 0.07 - 0.015;
+              // Avoid fire/magma/acid below and gently stay inside mid-sky
+              if (y > GH - 32) bvy -= 0.18;
+              if (y < 18) bvy += 0.18;
+              const spd = Math.hypot(bvx, bvy) || 1;
+              if (spd > 1.85) { bvx = (bvx / spd) * 1.85; bvy = (bvy / spd) * 1.85; }
+              gridVx[i] = bvx; gridVy[i] = bvy;
+              const nx = wrapX(Math.round(x + bvx));
+              const ny = wrapY(Math.round(y + bvy));
+              if (inBounds(nx, ny)) {
+                const ni = ny * GW + nx;
+                const nt = gridType[ni];
+                if (nt === EL.FIRE || nt === EL.MAGMA || nt === EL.ACID || nt === EL.LASER || nt === EL.THUNDER) {
+                  setCell(x, y, EL.FIRE, 0, 16, 0, -0.5);
+                  continue;
+                }
+                if (nt === EL.EMPTY || nt === EL.SEED || nt === EL.ANT) {
+                  if (nt !== EL.EMPTY) clearCell(ni);
+                  swapCells(i, ni, parity);
+                } else if (nt === EL.WOOD && Math.random() < 0.7) {
+                  // Perch briefly on tree branches
+                  gridVx[i] = (Math.random() - 0.5) * 0.4;
+                  gridVy[i] = -0.2;
+                } else {
+                  gridVx[i] = -bvx * 0.9;
+                  gridVy[i] = -bvy * 0.9;
+                }
+              } else {
+                gridVx[i] = -bvx;
+              }
+              continue;
+            }
+
+            if (t === EL.VIRUS) {
+              let host = gridMeta[i];
+              let timer = gridLife[i];
+              if (timer === 0) timer = 75 + ((Math.random() * 45) | 0);
+              timer--;
+              gridLife[i] = timer;
+              // Infect random neighbor
+              const rdir = (frameTick + x + y) & 3;
+              const nx = x + [1, -1, 0, 0][rdir];
+              const ny = y + [0, 0, 1, -1][rdir];
+              if (inBounds(nx, ny)) {
+                const ni = ny * GW + nx;
+                const nt = gridType[ni];
+                if (nt === EL.FIRE || nt === EL.MAGMA || nt === EL.ACID) {
+                  setCell(x, y, EL.FIRE, 0, 18, 0, -0.4);
+                  continue;
+                }
+                if (nt !== EL.EMPTY && nt !== EL.VIRUS && nt !== EL.BLOCK && nt !== EL.CLONE) {
+                  if (host === 0) { host = nt; gridMeta[i] = host; }
+                  if (Math.random() < 0.28) {
+                    setCell(nx, ny, EL.VIRUS, host, 65 + ((Math.random() * 35) | 0), 0, 0);
+                    gridStamp[ni] = parity;
+                  }
+                }
+              }
+              if (timer <= 1 && host > 0) {
+                // Mutate cluster into stored host element!
+                setCell(x, y, host, 0, host === EL.FIRE ? 28 : 0, 0, 0);
+                continue;
+              }
+              // Virus also falls slowly like sticky powder if unsupported
+              if (y + 1 < GH && gridType[(y + 1) * GW + x] === EL.EMPTY && Math.random() < 0.5) {
+                swapCells(i, (y + 1) * GW + x, parity);
+              }
+              continue;
+            }
+
+            if (t === EL.SUPERBALL) {
+              let svx = gridVx[i] || ((Math.random() - 0.5) * 2.2);
+              let svy = Math.min(3.8, (gridVy[i] || 0) + 0.2);
+              const fiS = ((y >> 2) * FW) + (x >> 2);
+              svx += airVx[fiS] * 0.08;
+              svy += airVy[fiS] * 0.08;
+              const tx = Math.round(x + svx);
+              const ty = Math.round(y + svy);
+              if (!inBounds(tx, y) || gridType[y * GW + tx] !== EL.EMPTY) {
+                svx = -svx * 0.94 + (Math.random() - 0.5) * 0.25;
+              }
+              if (!inBounds(x, ty) || gridType[ty * GW + x] !== EL.EMPTY) {
+                svy = -svy * 0.92;
+                if (Math.abs(svy) < 0.45 && y + 1 < GH && gridType[(y + 1) * GW + x] !== EL.EMPTY) svy = 0;
+              }
+              gridVx[i] = svx;
+              gridVy[i] = svy;
+              const fx = Math.max(1, Math.min(GW - 2, Math.round(x + svx)));
+              const fy = Math.max(1, Math.min(GH - 2, Math.round(y + svy)));
+              if (gridType[fy * GW + fx] === EL.EMPTY) {
+                swapCells(i, fy * GW + fx, parity);
+              }
+              continue;
+            }
+
+            if (t === EL.ANT) {
+              // Autonomous maze-digging ant
+              let dir = gridMeta[i] & 3;
+              if (Math.random() < 0.15) dir = (dir + (Math.random() < 0.5 ? 1 : 3)) & 3;
+              const adx = [1, 0, -1, 0][dir];
+              const ady = [0, 1, 0, -1][dir];
+              let nx = x + adx;
+              let ny = y + ady;
+              if (y + 1 < GH && gridType[(y + 1) * GW + x] === EL.EMPTY && (ny >= GH || gridType[(y) * GW + Math.max(0, Math.min(GW - 1, x + 1))] === EL.EMPTY)) {
+                ny = y + 1; nx = x;
+              }
+              if (inBounds(nx, ny)) {
+                const ni = ny * GW + nx;
+                const nt = gridType[ni];
+                if (nt === EL.FIRE || nt === EL.MAGMA || nt === EL.ACID) {
+                  setCell(x, y, EL.FIRE, 0, 14, 0, 0);
+                  continue;
+                }
+                if (nt === EL.EMPTY || nt === EL.SOIL || nt === EL.POWDER || nt === EL.STONE || nt === EL.SEED) {
+                  setCell(nx, ny, EL.ANT, dir, 0, 0, 0);
+                  gridStamp[ni] = parity;
+                  clearCell(i);
+                } else {
+                  gridMeta[i] = (dir + 1) & 3;
+                }
+              }
+              continue;
+            }
+
+            // Sample local air wind velocity
+            const fi = ((y >> 2) * FW) + (x >> 2);
+            const wvx = airVx[fi];
+            const wvy = airVy[fi];
+
+            // Buoyant / Gas / Fire elements
+            if (t === EL.FIRE || t === EL.GAS || t === EL.STEAM || t === EL.FIREWORKS) {
+              if (t === EL.FIRE) {
+                if (y > 2 && gridType[(y - 2) * GW + x] === EL.EMPTY) {
+                  addAirImpulse(x, y, 0, -0.06, 0);
+                }
+                if (gridLife[i] <= 1) {
+                  clearCell(i);
+                  continue;
+                }
+                gridLife[i]--;
+
+                // Heat & Ignite neighbors
+                for (let k = 0; k < 2; k++) {
+                  const nx = x + (((Math.random() * 3) | 0) - 1);
+                  const ny = y + (((Math.random() * 3) | 0) - 1);
+                  if (!inBounds(nx, ny)) continue;
+                  const ni = ny * GW + nx;
+                  const nt = gridType[ni];
+                  if (nt === EL.WATER || nt === EL.SEAWATER) {
+                    setCell(x, y, EL.STEAM, 0, 35, 0, -0.5);
+                    if (Math.random() < 0.25) clearCell(ni);
+                    break;
+                  } else if (nt === EL.POWDER || nt === EL.SEED || nt === EL.GAS) {
+                    setCell(nx, ny, EL.FIRE, 0, nt === EL.GAS ? 34 : 24, 0, -0.5);
+                    if (nt === EL.GAS) addAirImpulse(nx, ny, 0, -0.8, 1.4);
+                  } else if (nt === EL.OIL) {
+                    if (Math.random() < 0.35) setCell(nx, ny, EL.FIRE, 0, 46, 0, -0.6);
+                  } else if (nt === EL.WOOD) {
+                    gridMeta[ni] = 45;
+                  } else if (nt === EL.GUNPOWDER || nt === EL.NITRO) {
+                    triggerExplosion(nx, ny, 13, 6.2);
+                    break;
+                  } else if (nt === EL.C4) {
+                    triggerExplosion(nx, ny, 24, 9.8);
+                    break;
+                  } else if (nt === EL.FIREWORKS && gridMeta[ni] === 0) {
+                    gridMeta[ni] = 1; // Launched!
+                    gridLife[ni] = 35 + ((Math.random() * 22) | 0);
+                    gridVy[ni] = -2.6;
+                    gridVx[ni] = (Math.random() - 0.5) * 0.9;
+                  } else if (nt === EL.ICE) {
+                    setCell(nx, ny, EL.WATER, 0, 0, 0, 0);
+                  }
+                }
+              }
+
+              if (t === EL.FIREWORKS && gridMeta[i] === 1) {
+                gridLife[i]--;
+                if (gridLife[i] <= 1 || y <= 6) {
+                  // Burst into colorful sparks!
+                  playSfx('boom');
+                  const hueSeed = 100 + ((Math.random() * 150) | 0);
+                  for (let s = 0; s < 26; s++) {
+                    const a = (s / 26) * Math.PI * 2 + Math.random() * 0.2;
+                    const spd = 1.1 + Math.random() * 1.4;
+                    const sx = (x + Math.cos(a) * 2) | 0;
+                    const sy = (y + Math.sin(a) * 2) | 0;
+                    if (inBounds(sx, sy) && gridType[sy * GW + sx] === EL.EMPTY) {
+                      setCell(sx, sy, EL.FIRE, hueSeed, 28 + ((Math.random() * 20) | 0), Math.cos(a) * spd, Math.sin(a) * spd);
+                    }
+                  }
+                  addAirImpulse(x, y, 0, 0, 4.5);
+                  clearCell(i);
+                  continue;
+                }
+                const tx = Math.round(x + gridVx[i] + wvx * 0.15);
+                const ty = Math.round(y + gridVy[i]);
+                gridVy[i] += 0.03;
+                if (inBounds(tx, ty) && gridType[ty * GW + tx] === EL.EMPTY) {
+                  swapCells(i, ty * GW + tx, parity);
+                } else {
+                  gridLife[i] = 1;
+                }
+                continue;
+              }
+
+              if (t === EL.STEAM) {
+                if (gridLife[i] <= 1) {
+                  if (Math.random() < 0.22) setCell(x, y, EL.WATER, 0, 0, 0, 0);
+                  else clearCell(i);
+                  continue;
+                }
+                gridLife[i]--;
+              }
+
+              if (t !== EL.FIREWORKS) {
+                const dx = Math.round(wvx * 0.35 + (Math.random() - 0.5) * 1.6 + gridVx[i]);
+                const dy = Math.round(wvy * 0.35 - (t === EL.GAS ? (Math.random() * 1.3) : 0.95) + gridVy[i]);
+                gridVx[i] *= 0.85;
+                gridVy[i] *= 0.85;
+                let nx = wrapX(x + Math.max(-2, Math.min(2, dx)));
+                let ny = wrapY(y + Math.max(-2, Math.min(1, dy)));
+                if (borderMode === 2 && (nx < 0 || nx >= GW || ny < 0 || ny >= GH)) {
+                  clearCell(i);
+                  continue;
+                }
+                if (inBounds(nx, ny)) {
+                  const ni = ny * GW + nx;
+                  if (gridType[ni] === EL.EMPTY) {
+                    swapCells(i, ni, parity);
+                  }
+                }
+                continue;
+              }
+            }
+
+            // Gravity & Wind Acceleration for Falling Powders & Liquids
+            const windFactor = (t === EL.POWDER || t === EL.SEED || t === EL.SALT || t === EL.FIREWORKS) ? 0.22 :
+                               (t === EL.STONE || t === EL.MAGMA) ? 0.05 : 0.12;
+            const grav = (t === EL.POWDER || t === EL.SEED) ? 0.16 :
+                         (t === EL.MAGMA) ? 0.14 : 0.24;
+
+            let vx = (gridVx[i] + wvx * windFactor + (Math.random() - 0.5) * 0.09) * 0.91;
+            let vy = Math.min(3.2, gridVy[i] + grav * (0.78 + Math.random() * 0.44) + wvy * windFactor);
+            if (t === EL.ACID && (x <= 1 || x >= GW - 2) && y > 218 && Math.random() < 0.35) {
+              clearCell(i);
+              continue;
+            }
+
+            // Specific Element Reactions before movement
+            if (t === EL.ACID) {
+              // Dissolve neighbors (except BLOCK, GLASS, CLONE, ACID)
+              const rdir = ((frameTick + x + y) & 3);
+              const ax = x + [0, 1, -1, 0][rdir];
+              const ay = y + [1, 0, 0, -1][rdir];
+              if (inBounds(ax, ay)) {
+                const ai = ay * GW + ax;
+                const at = gridType[ai];
+                if (at !== EL.EMPTY && at !== EL.ACID && at !== EL.BLOCK && at !== EL.GLASS && at !== EL.CLONE && at !== EL.GAS && at !== EL.STEAM) {
+                  playSfx('sizzle');
+                  if (Math.random() < (at === EL.METAL || at === EL.STONE ? 0.18 : 0.55)) {
+                    setCell(ax, ay, Math.random() < 0.35 ? EL.GAS : EL.EMPTY, 0, 28, 0, -0.5);
+                    if (Math.random() < 0.55) {
+                      clearCell(i);
+                      continue;
+                    }
+                  }
+                }
+              }
+            } else if (t === EL.MAGMA) {
+              const rdir = ((frameTick + x) & 3);
+              const mx = x + [0, 1, -1, 0][rdir];
+              const my = y + [1, 0, 0, -1][rdir];
+              if (inBounds(mx, my)) {
+                const mi = my * GW + mx;
+                const mt = gridType[mi];
+                if (mt === EL.WATER || mt === EL.SEAWATER || mt === EL.ICE) {
+                  playSfx('sizzle');
+                  setCell(x, y, EL.STONE, 0, 0, 0, 0);
+                  setCell(mx, my, EL.STEAM, 0, 45, 0, -0.6);
+                  continue;
+                } else if (mt === EL.POWDER || mt === EL.OIL || mt === EL.SEED || mt === EL.WOOD || mt === EL.GAS) {
+                  setCell(mx, my, EL.FIRE, 0, 32, 0, -0.5);
+                } else if (mt === EL.GUNPOWDER || mt === EL.NITRO || mt === EL.C4) {
+                  triggerExplosion(mx, my, mt === EL.C4 ? 22 : 13, mt === EL.C4 ? 9.5 : 6);
+                  continue;
+                }
+              }
+            } else if (t === EL.WATER) {
+              const wx = x + (((Math.random() * 3) | 0) - 1);
+              const wy = y + (((Math.random() * 3) | 0) - 1);
+              if (inBounds(wx, wy)) {
+                const wi = wy * GW + wx;
+                const wt = gridType[wi];
+                if (wt === EL.SALT) {
+                  setCell(x, y, EL.SEAWATER, 0, 0, vx, vy);
+                  clearCell(wi);
+                } else if (wt === EL.SOIL && gridMeta[wi] < 200) {
+                  gridMeta[wi] = 220; // Wet dark soil!
+                  if (Math.random() < 0.35) {
+                    clearCell(i);
+                    continue;
+                  }
+                }
+              }
+              if (gridLife[i] > 0) gridLife[i]--;
+            } else if (t === EL.SEAWATER) {
+              if (gridLife[i] > 0) gridLife[i]--;
+              // Corrode metal slowly
+              if (Math.random() < 0.015) {
+                const mx = x + (((Math.random() * 3) | 0) - 1);
+                const my = y + 1;
+                if (inBounds(mx, my) && gridType[my * GW + mx] === EL.METAL) {
+                  setCell(mx, my, EL.POWDER, 0, 0, 0, 0);
+                }
+              }
+            } else if (t === EL.SEED) {
+              // Check soil/water contact to sprout branching tree!
+              if (y + 1 < GH) {
+                const bi = (y + 1) * GW + x;
+                const bt = gridType[bi];
+                if ((bt === EL.SOIL && gridMeta[bi] > 50) || bt === EL.WATER || (bt === EL.WOOD && gridLife[i] > 0)) {
+                  const energy = gridLife[i] > 0 ? gridLife[i] : 16 + ((Math.random() * 14) | 0);
+                  setCell(x, y, EL.WOOD, 0, 0, 0, 0);
+                  if (energy > 1 && y > 2) {
+                    const gx = x + (((Math.random() * 3) | 0) - 1);
+                    if (inBounds(gx, y - 1) && gridType[(y - 1) * GW + gx] === EL.EMPTY) {
+                      setCell(gx, y - 1, EL.SEED, 0, energy - 1, 0, 0);
+                    }
+                    if (energy > 5 && Math.random() < 0.28) {
+                      const bx = x + (Math.random() < 0.5 ? -1 : 1);
+                      if (inBounds(bx, y - 1) && gridType[(y - 1) * GW + bx] === EL.EMPTY) {
+                        setCell(bx, y - 1, EL.SEED, 0, (energy * 0.6) | 0, 0, 0);
+                      }
+                    }
+                  }
+                  continue;
+                }
+              }
+            } else if (t === EL.BOMB) {
+              const bx = x + (((Math.random() * 3) | 0) - 1);
+              const by = y + 1;
+              if (inBounds(bx, by)) {
+                const bt = gridType[by * GW + bx];
+                if (bt !== EL.EMPTY && bt !== EL.BOMB && bt !== EL.BLOCK && bt !== EL.CLONE) {
+                  triggerExplosion(x, y, 10, 5.2);
+                  clearCell(i);
+                  continue;
+                }
+              }
+            }
+
+            gridVx[i] = vx;
+            gridVy[i] = vy;
+
+            if (t === EL.SOAPY && (wvx * wvx + wvy * wvy > 1.8) && bubbles.length < 18 && Math.random() < 0.03) {
+              clearCell(i);
+              createBubbleLoop(x, Math.max(18, y - 6), 12, 12, 20, false);
+              continue;
+            }
+
+            // Anti-Tunneling Sub-Stepped Velocity Trace (prevents fast droplets passing through 1px walls!)
+            let moved = false;
+            if (Math.abs(vx) > 0.65 || vy < -0.25 || vy > 1.65) {
+              const stepDx = Math.max(-3, Math.min(3, vx));
+              const stepDy = Math.max(-3, Math.min(3, vy));
+              const subSteps = Math.max(1, Math.ceil(Math.max(Math.abs(stepDx), Math.abs(stepDy))));
+              let lastFreeX = x, lastFreeY = y;
+              let hitObstacle = false;
+              for (let st = 1; st <= subSteps; st++) {
+                const sx = wrapX(Math.round(x + (stepDx * st) / subSteps));
+                const sy = wrapY(Math.round(y + (stepDy * st) / subSteps));
+                if (borderMode === 2 && (sx < 0 || sx >= GW || sy < 0 || sy >= GH)) {
+                  clearCell(i);
+                  lastFreeX = -999;
+                  break;
+                }
+                if (!inBounds(sx, sy)) { hitObstacle = true; break; }
+                const si = sy * GW + sx;
+                if (si === i) continue;
+                if (gridType[si] === EL.EMPTY) {
+                  lastFreeX = sx; lastFreeY = sy;
+                } else {
+                  hitObstacle = true;
+                  break;
+                }
+              }
+              if (lastFreeX === -999) continue;
+              if (lastFreeX !== x || lastFreeY !== y) {
+                swapCells(i, lastFreeY * GW + lastFreeX, parity);
+                moved = true;
+              } else if (hitObstacle && t === EL.NITRO && (vx * vx + vy * vy) > 3.0) {
+                triggerExplosion(x, y, 13, 6.2);
+                continue;
+              }
+            }
+
+            if (!moved) {
+              let ny = y + 1;
+              if (borderMode === 1) ny = wrapY(ny);
+              else if (borderMode === 2 && ny >= GH) {
+                clearCell(i);
+                continue;
+              }
+
+              if (ny >= 0 && ny < GH) {
+                const downIdx = ny * GW + x;
+                const downType = gridType[downIdx];
+                if (canDisplace(t, downType)) {
+                  swapCells(i, downIdx, parity);
+                  moved = true;
+                } else {
+                  if (t === EL.NITRO && vy > 2.1) {
+                    triggerExplosion(x, y, 13, 6.2);
+                    continue;
+                  }
+                  gridVy[i] = 0;
+                  // Diagonal slide (Stone resists diagonal more to form arches)
+                  if (t !== EL.STONE || Math.random() < 0.42) {
+                    const dir = Math.random() < 0.5 ? -1 : 1;
+                    const x1 = wrapX(x + dir);
+                    const x2 = wrapX(x - dir);
+                    if (inBounds(x1, ny) && canDisplace(t, gridType[ny * GW + x1])) {
+                      swapCells(i, ny * GW + x1, parity);
+                      moved = true;
+                    } else if (inBounds(x2, ny) && canDisplace(t, gridType[ny * GW + x2])) {
+                      swapCells(i, ny * GW + x2, parity);
+                      moved = true;
+                    }
+                  }
+                  // Horizontal spread for liquids!
+                  if (!moved && EL_IS_LIQUID[t]) {
+                    const spread = (t === EL.MAGMA) ? 1 : 3;
+                    const dir = Math.random() < 0.5 ? -1 : 1;
+                    for (let s = 1; s <= spread; s++) {
+                      const lx = wrapX(x + dir * s);
+                      if (!inBounds(lx, y)) break;
+                      const li = y * GW + lx;
+                      const lt = gridType[li];
+                      if (lt === EL.EMPTY || (t !== EL.OIL && lt === EL.OIL)) {
+                        swapCells(i, li, parity);
+                        break;
+                      } else if (lt !== t) {
+                        break;
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        activeDotCount = dots;
+      }
+
+      function canDisplace(mover, target) {
+        if (target === EL.EMPTY || target === EL.FIRE || target === EL.GAS || target === EL.STEAM) return true;
+        if (EL_IS_SOLID[target] || mover === target) return false;
+        // Powders/stones sink through liquids
+        if (!EL_IS_LIQUID[mover] && EL_IS_LIQUID[target]) return true;
+        // Water/Acid/Magma sink below Oil
+        if (EL_IS_LIQUID[mover] && target === EL.OIL && mover !== EL.OIL) return true;
+        if (mover === EL.MAGMA && (target === EL.ACID || target === EL.NITRO)) return true;
+        return false;
+      }
+
+      // =========================================================================
+      // 7. SPECIAL OBJECTS: BUBBLES, PLAYERS (P1/P2), FIGHTERS, BOXES, BALLS, WHEELS
+      // =========================================================================
+      function createBubbleLoop(cx, cy, rx, ry, count, anchoredBottom) {
+        const nodes = [];
+        for (let k = 0; k < count; k++) {
+          let t, x, y, pinned = false;
+          if (anchoredBottom) {
+            // Arch dome anchored at ground/walls (exact match for right-side J shelter in screenshot!)
+            t = Math.PI + (k / (count - 1)) * Math.PI; // PI -> 2*PI (left base over top arch to right base)
+            // Extend vertical sides down to floor!
+            if (k < 12) {
+              const frac = k / 12;
+              x = cx - rx;
+              y = (GH - 5) - frac * ((GH - 5) - cy);
+              if (k === 0) pinned = true;
+            } else if (k >= count - 12) {
+              const frac = (count - 1 - k) / 12;
+              x = cx + rx;
+              y = (GH - 5) - frac * ((GH - 5) - cy);
+              if (k === count - 1) pinned = true;
+            } else {
+              const archFrac = (k - 12) / (count - 25);
+              const ang = Math.PI + archFrac * Math.PI;
+              x = cx + Math.cos(ang) * rx;
+              y = cy + Math.sin(ang) * ry;
+            }
+          } else {
+            const ang = (k / count) * Math.PI * 2;
+            x = cx + Math.cos(ang) * rx;
+            y = cy + Math.sin(ang) * ry;
+          }
+          nodes.push({ x, y, ox: x, oy: y, vx: 0, vy: 0, pinned });
+        }
+        bubbles.push({
+          nodes,
+          closed: !anchoredBottom,
+          anchored: !!anchoredBottom,
+          restLen: anchoredBottom ? 4.8 : (2 * Math.PI * ((rx + ry) * 0.5)) / count,
+          popped: false
+        });
+      }
+
+      function stepBubbles() {
+        for (let b = bubbles.length - 1; b >= 0; b--) {
+          const bub = bubbles[b];
+          const nodes = bub.nodes;
+          const N = nodes.length;
+
+          if (bub.popped) {
+            // Pop into shimmering water/cyan droplets
+            playSfx('zap');
+            for (let k = 0; k < N; k++) {
+              const ix = nodes[k].x | 0;
+              const iy = nodes[k].y | 0;
+              if (inBounds(ix, iy) && gridType[iy * GW + ix] === EL.EMPTY) {
+                setCell(ix, iy, EL.WATER, 0, 0, (Math.random() - 0.5) * 1.6, -0.8);
+              }
+            }
+            bubbles.splice(b, 1);
+            continue;
+          }
+
+          // Integrate spring physics + gentle shape memory for anchored dome
+          for (let k = 0; k < N; k++) {
+            const n = nodes[k];
+            if (n.pinned) continue;
+            const fi = ((Math.max(0, Math.min(GH - 1, n.y | 0)) >> 2) * FW) + (Math.max(0, Math.min(GW - 1, n.x | 0)) >> 2);
+            n.vx += airVx[fi] * 0.04;
+            n.vy += airVy[fi] * 0.04;
+            if (bub.anchored) {
+              // Gentle elastic restoring force so dome holds its iconic arch under steady rain
+              n.vx += (n.ox - n.x) * 0.06;
+              n.vy += (n.oy - n.y) * 0.06;
+            }
+            n.vx *= 0.84;
+            n.vy *= 0.84;
+            n.x = Math.max(2, Math.min(GW - 3, n.x + n.vx));
+            n.y = Math.max(2, Math.min(GH - 3, n.y + n.vy));
+          }
+
+          // Spring constraints + internal inflation pressure for closed free bubbles
+          const segCount = bub.closed ? N : (N - 1);
+          let cx = 0, cy = 0;
+          if (bub.closed) {
+            for (let k = 0; k < N; k++) { cx += nodes[k].x; cy += nodes[k].y; }
+            cx /= N; cy /= N;
+          }
+
+          for (let iter = 0; iter < 2; iter++) {
+            for (let k = 0; k < segCount; k++) {
+              const a = nodes[k];
+              const c = nodes[(k + 1) % N];
+              const dx = c.x - a.x;
+              const dy = c.y - a.y;
+              const dist = Math.sqrt(dx * dx + dy * dy) || 0.001;
+              if (dist > bub.restLen * 5.5) {
+                bub.popped = true;
+              }
+              const diff = (dist - bub.restLen) / dist * 0.35;
+              if (!a.pinned) { a.x += dx * diff; a.y += dy * diff; }
+              if (!c.pinned) { c.x -= dx * diff; c.y -= dy * diff; }
+            }
+          }
+
+          if (bub.closed) {
+            for (let k = 0; k < N; k++) {
+              const n = nodes[k];
+              const dx = n.x - cx, dy = n.y - cy;
+              const d = Math.sqrt(dx * dx + dy * dy) || 1;
+              if (d < bub.restLen * N / (2 * Math.PI) * 0.92) {
+                n.vx += (dx / d) * 0.14;
+                n.vy += (dy / d) * 0.14;
+              }
+            }
+          }
+
+          // Membrane Particle Repulsion Barrier! Deflects ACID, WATER, POWDER, FIRE off the dome!
+          for (let k = 0; k < segCount; k++) {
+            const a = nodes[k];
+            const c = nodes[(k + 1) % N];
+            const segDx = c.x - a.x;
+            const segDy = c.y - a.y;
+            const len = Math.sqrt(segDx * segDx + segDy * segDy) || 1;
+            // Outward normal (pointing up/outward for arch dome)
+            let nx = segDy / len;
+            let ny = -segDx / len;
+            if (bub.closed) {
+              const midX = (a.x + c.x) * 0.5 - cx;
+              const midY = (a.y + c.y) * 0.5 - cy;
+              if (nx * midX + ny * midY < 0) { nx = -nx; ny = -ny; }
+            } else {
+              // For arch dome (left->top->right), segDx > 0 at top => (segDy, -segDx) points UP (negative Y)
+              if (k < 12) { nx = -1; ny = 0; }
+              else if (k >= N - 13) { nx = 1; ny = 0; }
+            }
+
+            const steps = Math.max(1, Math.ceil(len));
+            for (let s = 0; s <= steps; s++) {
+              const px = (a.x + (segDx * s) / steps) | 0;
+              const py = (a.y + (segDy * s) / steps) | 0;
+              for (let oy = -1; oy <= 1; oy++) {
+                for (let ox = -1; ox <= 1; ox++) {
+                  const gx = px + ox, gy = py + oy;
+                  if (!inBounds(gx, gy)) continue;
+                  const gi = gy * GW + gx;
+                  const gt = gridType[gi];
+                  if (gt === EL.EMPTY || EL_IS_SOLID[gt]) continue;
+                  if (gt === EL.MAGMA) {
+                    // Extreme magma heat pops bubble
+                    bub.popped = true;
+                    break;
+                  }
+                  // Slide particle outward along dome tangent + outward normal!
+                  const outX = Math.round(gx + nx * 2.2 + (nx >= 0 ? 0.6 : -0.6));
+                  const outY = Math.round(gy + ny * 1.6);
+                  if (inBounds(outX, outY) && gridType[outY * GW + outX] === EL.EMPTY) {
+                    gridType[outY * GW + outX] = gt;
+                    gridMeta[outY * GW + outX] = gridMeta[gi];
+                    gridLife[outY * GW + outX] = gridLife[gi];
+                    gridVx[outY * GW + outX] = nx * 1.15 + (gx < 308 ? -0.45 : 0.45);
+                    gridVy[outY * GW + outX] = Math.max(-0.5, ny * 0.6);
+                    clearCell(gi);
+                  } else {
+                    gridVx[gi] = nx * 1.2;
+                    gridVy[gi] = ny * 0.8;
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+
+      // Players & Fighters (Stickmen!)
+      const keysDown = Object.create(null);
+
+      function spawnPlayer(x, y, forceSlot) {
+        let slot = (typeof forceSlot === 'number') ? forceSlot : 0;
+        if (typeof forceSlot !== 'number') {
+          const has0 = players.some(p => p.slot === 0);
+          const has1 = players.some(p => p.slot === 1);
+          if (!has0) slot = 0;
+          else if (!has1) slot = 1;
+          else {
+            // Move Player 1 if both already exist
+            const p0 = players.find(p => p.slot === 0);
+            p0.x = x; p0.y = y; p0.vx = 0; p0.vy = 0; p0.hp = 100;
+            return;
+          }
+        } else {
+          const idx = players.findIndex(p => p.slot === slot);
+          if (idx !== -1) players.splice(idx, 1);
+        }
+        players.push({
+          slot, // 0 = Square Head (P1), 1 = Circle Head (P2)
+          x, y,
+          vx: 0, vy: 0,
+          facing: slot === 0 ? 1 : -1,
+          onGround: false,
+          walkPhase: 0,
+          element: 0, // Absorbed element ID
+          shootCd: 0,
+          hp: 100
+        });
+      }
+
+      function spawnFighter(x, y) {
+        if (fighters.length >= 24) fighters.shift();
+        fighters.push({
+          x, y,
+          vx: (Math.random() < 0.5 ? -1 : 1) * 0.8,
+          vy: 0,
+          facing: Math.random() < 0.5 ? -1 : 1,
+          onGround: false,
+          walkPhase: Math.random() * 6,
+          kickTimer: 0,
+          aiTimer: 20 + ((Math.random() * 40) | 0),
+          hp: 60
+        });
+      }
+
+      function isFootSolid(gx, gy) {
+        if (gx < 0 || gx >= GW || gy >= GH) return true;
+        if (gy < 0) return false;
+        const t = gridType[gy * GW + gx];
+        return EL_IS_SOLID[t] || t === EL.STONE || t === EL.SOIL || t === EL.POWDER || t === EL.GUNPOWDER || t === EL.SALT;
+      }
+
+      function stepStickmen() {
+        // Players (P1 WASD, P2 Arrows)
+        for (let pIdx = players.length - 1; pIdx >= 0; pIdx--) {
+          const p = players[pIdx];
+          const left  = p.slot === 0 ? keysDown['KeyA'] : keysDown['ArrowLeft'];
+          const right = p.slot === 0 ? keysDown['KeyD'] : keysDown['ArrowRight'];
+          const jump  = p.slot === 0 ? keysDown['KeyW'] : keysDown['ArrowUp'];
+          const act   = p.slot === 0 ? keysDown['KeyS'] : keysDown['ArrowDown'];
+
+          if (left)  { p.vx = Math.max(-1.65, p.vx - 0.35); p.facing = -1; p.walkPhase += 0.32; }
+          if (right) { p.vx = Math.min( 1.65, p.vx + 0.35); p.facing =  1; p.walkPhase += 0.32; }
+          if (!left && !right) { p.vx *= 0.72; }
+
+          if (jump && p.onGround) {
+            p.vy = -2.85;
+            p.onGround = false;
+            playSfx('jump');
+          }
+
+          // Wind impulse
+          const fi = ((Math.max(0, Math.min(GH - 1, p.y | 0)) >> 2) * FW) + (Math.max(0, Math.min(GW - 1, p.x | 0)) >> 2);
+          p.vx += airVx[fi] * 0.04;
+          p.vy = Math.min(3.5, p.vy + 0.18 + airVy[fi] * 0.03);
+
+          // Horizontal move with up to 3px step-up slope climbing
+          const nextX = Math.max(4, Math.min(GW - 5, p.x + p.vx));
+          if (!isFootSolid(nextX | 0, (p.y - 1) | 0)) {
+            p.x = nextX;
+          } else if (!isFootSolid(nextX | 0, (p.y - 4) | 0)) {
+            p.x = nextX;
+            p.y -= 2.2;
+          } else {
+            p.vx = 0;
+          }
+
+          // Vertical move & foot collision (Powder Game authentic feet-based terrain standing!)
+          const nextY = p.y + p.vy;
+          if (p.vy >= 0 && isFootSolid(p.x | 0, nextY | 0)) {
+            p.y = (nextY | 0);
+            while (p.y > 6 && isFootSolid(p.x | 0, (p.y - 1) | 0)) p.y--;
+            p.vy = 0;
+            p.onGround = true;
+          } else if (p.vy < 0 && isFootSolid(p.x | 0, (nextY - 12) | 0)) {
+            p.vy = 0;
+          } else {
+            p.y = Math.max(12, Math.min(GH - 2, nextY));
+            p.onGround = (p.y >= GH - 2);
+          }
+
+          // Element absorption & hazard check at feet / head
+          const hx = p.x | 0;
+          const hy = Math.max(1, (p.y - 10) | 0);
+          const fy = Math.min(GH - 1, (p.y - 1) | 0);
+          const touchT = gridType[hy * GW + hx] || gridType[fy * GW + hx];
+          if (touchT === EL.WATER || touchT === EL.FIRE || touchT === EL.ICE || touchT === EL.LASER || touchT === EL.THUNDER || touchT === EL.OIL || touchT === EL.SEED) {
+            p.element = touchT;
+          }
+          if (touchT === EL.ACID || touchT === EL.MAGMA) {
+            p.hp -= 2.4;
+            if (Math.random() < 0.3) playSfx('sizzle');
+          }
+
+          // Shoot absorbed element (or default spark) when S / Down pressed
+          if (p.shootCd > 0) p.shootCd--;
+          if (act && p.shootCd === 0) {
+            const emitEl = p.element || EL.LASER;
+            const sx = Math.max(2, Math.min(GW - 3, (p.x + p.facing * 4) | 0));
+            const sy = Math.max(2, Math.min(GH - 3, (p.y - 9) | 0));
+            if (emitEl === EL.LASER) {
+              castLaserBeam(sx, sy, p.facing > 0 ? 0 : Math.PI, 95);
+              p.shootCd = 8;
+            } else if (emitEl === EL.THUNDER) {
+              castThunderBolt(sx + p.facing * 12, Math.max(4, sy - 20));
+              p.shootCd = 16;
+            } else {
+              for (let n = 0; n < 3; n++) {
+                setCell(sx, sy - (n & 1), emitEl, 0, emitEl === EL.FIRE ? 32 : 0, p.facing * (2.2 + Math.random()), -0.6 - Math.random() * 0.5);
+              }
+              p.shootCd = 4;
+            }
+          }
+
+          // Kick balls & boxes
+          for (let k = 0; k < balls.length; k++) {
+            const bl = balls[k];
+            const dx = bl.x - p.x, dy = bl.y - (p.y - 5);
+            if (dx * dx + dy * dy < 64) {
+              bl.vx += p.facing * 2.1 + p.vx * 0.5;
+              bl.vy = -2.0;
+            }
+          }
+          for (let k = 0; k < boxes.length; k++) {
+            const bx = boxes[k];
+            const dx = bx.x - p.x, dy = bx.y - (p.y - 5);
+            if (Math.abs(dx) < 8 && Math.abs(dy) < 9) {
+              bx.vx += p.facing * 1.4;
+            }
+          }
+
+          if (p.hp <= 0) {
+            // Burst into white sparks on death
+            for (let s = 0; s < 14; s++) {
+              const sx = (p.x + (Math.random() - 0.5) * 6) | 0;
+              const sy = (p.y - Math.random() * 11) | 0;
+              if (inBounds(sx, sy)) setCell(sx, sy, EL.FIRE, 200, 18, (Math.random() - 0.5) * 2, -Math.random() * 2);
+            }
+            players.splice(pIdx, 1);
+          }
+        }
+
+        // Autonomous Fighters
+        for (let fIdx = fighters.length - 1; fIdx >= 0; fIdx--) {
+          const f = fighters[fIdx];
+          f.aiTimer--;
+          if (f.aiTimer <= 0) {
+            f.aiTimer = 25 + ((Math.random() * 45) | 0);
+            // Look for nearest player or fighter to chase
+            let targetX = null;
+            let bestD = 120;
+            for (let i = 0; i < players.length; i++) {
+              const d = Math.abs(players[i].x - f.x);
+              if (d < bestD) { bestD = d; targetX = players[i].x; }
+            }
+            if (targetX !== null) {
+              f.facing = targetX >= f.x ? 1 : -1;
+            } else if (Math.random() < 0.5) {
+              f.facing = -f.facing;
+            }
+            if (f.onGround && Math.random() < 0.6) {
+              f.vy = -2.6;
+              f.onGround = false;
+              f.kickTimer = 16;
+            }
+          }
+
+          f.vx = f.vx * 0.8 + f.facing * 0.24;
+          f.walkPhase += 0.28;
+          if (f.kickTimer > 0) f.kickTimer--;
+
+          const fi = ((Math.max(0, Math.min(GH - 1, f.y | 0)) >> 2) * FW) + (Math.max(0, Math.min(GW - 1, f.x | 0)) >> 2);
+          f.vx += airVx[fi] * 0.05;
+          f.vy = Math.min(3.5, f.vy + 0.18 + airVy[fi] * 0.04);
+
+          const nx = Math.max(4, Math.min(GW - 5, f.x + f.vx));
+          if (!isFootSolid(nx | 0, (f.y - 1) | 0)) {
+            f.x = nx;
+          } else if (!isFootSolid(nx | 0, (f.y - 4) | 0)) {
+            f.x = nx; f.y -= 2;
+          } else {
+            f.facing = -f.facing;
+            f.vx = -f.vx * 0.5;
+          }
+
+          const ny = f.y + f.vy;
+          if (f.vy >= 0 && isFootSolid(f.x | 0, ny | 0)) {
+            f.y = ny | 0;
+            while (f.y > 6 && isFootSolid(f.x | 0, (f.y - 1) | 0)) f.y--;
+            f.vy = 0;
+            f.onGround = true;
+          } else {
+            f.y = Math.max(12, Math.min(GH - 2, ny));
+            f.onGround = (f.y >= GH - 2);
+          }
+
+          // Fighter jump-kick attack against players & other fighters
+          if (f.kickTimer > 0) {
+            for (let i = 0; i < players.length; i++) {
+              const p = players[i];
+              if (Math.abs(p.x - f.x) < 8 && Math.abs((p.y - 8) - (f.y - 6)) < 9) {
+                p.vx += f.facing * 2.4;
+                p.vy = -1.8;
+                p.hp -= 12;
+                f.kickTimer = 0;
+              }
+            }
+            for (let j = 0; j < fighters.length; j++) {
+              if (j === fIdx) continue;
+              const o = fighters[j];
+              if (Math.abs(o.x - f.x) < 8 && Math.abs(o.y - f.y) < 9) {
+                o.vx += f.facing * 2.5;
+                o.vy = -2.0;
+                o.hp -= 18;
+                f.kickTimer = 0;
+              }
+            }
+          }
+
+          // Acid / Fire / Magma damage
+          const ht = gridType[Math.max(0, (f.y - 5) | 0) * GW + (f.x | 0)] || gridType[Math.min(GH - 1, (f.y - 1) | 0) * GW + (f.x | 0)];
+          if (ht === EL.ACID || ht === EL.MAGMA || ht === EL.FIRE || ht === EL.LASER || ht === EL.THUNDER) {
+            f.hp -= (ht === EL.FIRE ? 1.5 : 4.0);
+          }
+
+          if (f.hp <= 0) {
+            for (let s = 0; s < 10; s++) {
+              const sx = (f.x + (Math.random() - 0.5) * 5) | 0;
+              const sy = (f.y - Math.random() * 10) | 0;
+              if (inBounds(sx, sy)) setCell(sx, sy, EL.FIRE, 0, 16, (Math.random() - 0.5) * 1.8, -Math.random() * 1.8);
+            }
+            fighters.splice(fIdx, 1);
+          }
+        }
+      }
+
+      function stepRigidObjects() {
+        // Boxes
+        for (let i = boxes.length - 1; i >= 0; i--) {
+          const b = boxes[i];
+          const fi = ((Math.max(0, Math.min(GH - 1, b.y | 0)) >> 2) * FW) + (Math.max(0, Math.min(GW - 1, b.x | 0)) >> 2);
+          b.vx = (b.vx + airVx[fi] * 0.06) * 0.9;
+          b.vy = Math.min(3.5, b.vy + 0.18 + airVy[fi] * 0.05);
+          const tCenter = gridType[Math.max(0, Math.min(GH - 1, b.y | 0)) * GW + Math.max(0, Math.min(GW - 1, b.x | 0))];
+          if (tCenter === EL.WATER || tCenter === EL.SEAWATER || tCenter === EL.OIL) {
+            b.vy -= 0.34; // Floats on water!
+          } else if (tCenter === EL.FIRE || tCenter === EL.MAGMA || tCenter === EL.ACID) {
+            b.hp -= 2.5;
+          }
+          if (!isFootSolid((b.x + b.vx) | 0, b.y | 0)) b.x = Math.max(6, Math.min(GW - 7, b.x + b.vx));
+          else b.vx = -b.vx * 0.3;
+
+          if (!isFootSolid(b.x | 0, (b.y + b.vy + 4) | 0)) b.y = Math.max(6, Math.min(GH - 6, b.y + b.vy));
+          else b.vy = 0;
+
+          if (b.hp <= 0) {
+            setCell(b.x | 0, b.y | 0, EL.FIRE, 0, 25, 0, -0.5);
+            boxes.splice(i, 1);
+          }
+        }
+
+        // Balls
+        for (let i = balls.length - 1; i >= 0; i--) {
+          const bl = balls[i];
+          const fi = ((Math.max(0, Math.min(GH - 1, bl.y | 0)) >> 2) * FW) + (Math.max(0, Math.min(GW - 1, bl.x | 0)) >> 2);
+          bl.vx = (bl.vx + airVx[fi] * 0.07) * 0.985;
+          bl.vy = Math.min(4.2, bl.vy + 0.17 + airVy[fi] * 0.05);
+
+          if (isFootSolid((bl.x + bl.vx) | 0, bl.y | 0)) bl.vx = -bl.vx * 0.82;
+          else bl.x = Math.max(5, Math.min(GW - 6, bl.x + bl.vx));
+
+          if (isFootSolid(bl.x | 0, (bl.y + bl.vy + 4) | 0)) bl.vy = -bl.vy * 0.78;
+          else bl.y = Math.max(5, Math.min(GH - 5, bl.y + bl.vy));
+
+          const tc = gridType[Math.max(0, Math.min(GH - 1, bl.y | 0)) * GW + Math.max(0, Math.min(GW - 1, bl.x | 0))];
+          if (tc !== EL.EMPTY && !EL_IS_SOLID[tc]) {
+            bl.element = tc;
+          }
+          if (bl.element === EL.FIRE && Math.random() < 0.4) {
+            setCell(bl.x | 0, (bl.y - 4) | 0, EL.FIRE, 0, 18, 0, -0.5);
+          }
+        }
+
+        // Spinning Wheels
+        for (let i = 0; i < wheels.length; i++) {
+          const w = wheels[i];
+          // Sample particles hitting blades to add torque
+          let torque = 0;
+          for (let arm = 0; arm < 4; arm++) {
+            const ang = w.angle + arm * Math.PI * 0.5;
+            for (let r = 4; r <= 12; r += 3) {
+              const sx = (w.x + Math.cos(ang) * r) | 0;
+              const sy = (w.y + Math.sin(ang) * r) | 0;
+              if (!inBounds(sx, sy)) continue;
+              const gi = sy * GW + sx;
+              const gt = gridType[gi];
+              if (gt !== EL.EMPTY && !EL_IS_SOLID[gt]) {
+                // Cross product of radius vector and downward particle motion
+                const rx = Math.cos(ang), ry = Math.sin(ang);
+                const pvx = gridVx[gi], pvy = gridVy[gi] + 0.6;
+                torque += (rx * pvy - ry * pvx) * 0.0045;
+                // Deflect particle tangentially
+                gridVx[gi] = -ry * w.omega * r * 1.4;
+                gridVy[gi] =  rx * w.omega * r * 1.4;
+              }
+            }
+          }
+          w.omega = Math.max(-0.26, Math.min(0.26, (w.omega + torque) * 0.965));
+          w.angle += w.omega;
+          if (Math.abs(w.omega) > 0.02) {
+            addAirImpulse(w.x | 0, w.y | 0, Math.cos(w.angle) * w.omega * 3, Math.sin(w.angle) * w.omega * 3, 0);
+          }
+        }
+      }
+
+      // =========================================================================
+      // 8. PRESET SCENES (Preset 1 = Pixel-Faithful Recreation of User Screenshot!)
+      // =========================================================================
+      function showToast(msg) {
+        const el = document.getElementById('toastMsg');
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.remove('hidden');
+        clearTimeout(showToast._tid);
+        showToast._tid = setTimeout(() => el.classList.add('hidden'), 1800);
+      }
+
+      function cloneWorldState() {
+        return {
+          gridType: new Uint8Array(gridType),
+          gridMeta: new Uint8Array(gridMeta),
+          gridLife: new Uint8Array(gridLife),
+          players: JSON.parse(JSON.stringify(players)),
+          fighters: JSON.parse(JSON.stringify(fighters)),
+          bubbles: JSON.parse(JSON.stringify(bubbles)),
+          boxes: JSON.parse(JSON.stringify(boxes)),
+          balls: JSON.parse(JSON.stringify(balls)),
+          wheels: JSON.parse(JSON.stringify(wheels))
+        };
+      }
+
+      function restoreWorldState(snap) {
+        if (!snap) return;
+        gridType.set(snap.gridType);
+        gridMeta.set(snap.gridMeta);
+        gridLife.set(snap.gridLife);
+        gridVx.fill(0);
+        gridVy.fill(0);
+        players.length = 0; snap.players.forEach(p => players.push(p));
+        fighters.length = 0; snap.fighters.forEach(f => fighters.push(f));
+        bubbles.length = 0; snap.bubbles.forEach(b => bubbles.push(b));
+        boxes.length = 0; snap.boxes.forEach(b => boxes.push(b));
+        balls.length = 0; snap.balls.forEach(b => balls.push(b));
+        wheels.length = 0; snap.wheels.forEach(w => wheels.push(w));
+      }
+
+      function pushUndoSnapshot() {
+        if (undoStack.length >= MAX_UNDO) undoStack.shift();
+        undoStack.push(cloneWorldState());
+        redoStack.length = 0;
+      }
+
+      function popUndoSnapshot() {
+        if (undoStack.length === 0) {
+          showToast('没有可撤销的步骤');
+          return;
+        }
+        if (redoStack.length >= MAX_UNDO) redoStack.shift();
+        redoStack.push(cloneWorldState());
+        restoreWorldState(undoStack.pop());
+        showToast('已撤销 (Ctrl+Z)');
+      }
+
+      function popRedoSnapshot() {
+        if (redoStack.length === 0) {
+          showToast('没有可重做的步骤');
+          return;
+        }
+        if (undoStack.length >= MAX_UNDO) undoStack.shift();
+        undoStack.push(cloneWorldState());
+        restoreWorldState(redoStack.pop());
+        showToast('已重做 (Ctrl+Y)');
+      }
+
+      function saveCreationToLocal() {
+        try {
+          // Run-length encode gridType + gridMeta for compact storage
+          const rle = [];
+          let curT = gridType[0], curM = gridMeta[0], count = 1;
+          for (let i = 1; i < GSIZE; i++) {
+            if (gridType[i] === curT && gridMeta[i] === curM && count < 32000) {
+              count++;
+            } else {
+              rle.push(curT, curM, count);
+              curT = gridType[i]; curM = gridMeta[i]; count = 1;
+            }
+          }
+          rle.push(curT, curM, count);
+          const payload = JSON.stringify({
+            rle,
+            players, fighters, bubbles, boxes, balls, wheels
+          });
+          localStorage.setItem('powder_game_3d_user_save_v1', payload);
+          showToast('手绘作品已保存到本地存档');
+        } catch (err) {
+          showToast('当前预览环境暂不支持持久化存档');
+        }
+      }
+
+      function loadCreationFromLocal() {
+        try {
+          const raw = localStorage.getItem('powder_game_3d_user_save_v1');
+          if (!raw) {
+            showToast('暂无已保存的手绘作品');
+            return;
+          }
+          pushUndoSnapshot();
+          const data = JSON.parse(raw);
+          resetWorld();
+          let ptr = 0;
+          for (let k = 0; k < data.rle.length; k += 3) {
+            const t = data.rle[k], m = data.rle[k + 1], cnt = data.rle[k + 2];
+            for (let c = 0; c < cnt && ptr < GSIZE; c++, ptr++) {
+              gridType[ptr] = t;
+              gridMeta[ptr] = m;
+            }
+          }
+          (data.players || []).forEach(p => players.push(p));
+          (data.fighters || []).forEach(f => fighters.push(f));
+          (data.bubbles || []).forEach(b => bubbles.push(b));
+          (data.boxes || []).forEach(b => boxes.push(b));
+          (data.balls || []).forEach(b => balls.push(b));
+          (data.wheels || []).forEach(w => wheels.push(w));
+          showToast('已读取本地手绘作品');
+        } catch (err) {
+          showToast('读取存档失败');
+        }
+      }
+
+      function resetWorld() {
+        gridType.fill(0);
+        gridMeta.fill(0);
+        gridLife.fill(0);
+        gridVx.fill(0);
+        gridVy.fill(0);
+        gridStamp.fill(0);
+        airVx.fill(0);
+        airVy.fill(0);
+        airP.fill(0);
+        players.length = 0;
+        fighters.length = 0;
+        bubbles.length = 0;
+        boxes.length = 0;
+        balls.length = 0;
+        wheels.length = 0;
+      }
+
+      function fillBlockRect(x0, y0, x1, y1, elType, meta) {
+        const minX = Math.max(0, Math.min(x0, x1) | 0);
+        const maxX = Math.min(GW - 1, Math.max(x0, x1) | 0);
+        const minY = Math.max(0, Math.min(y0, y1) | 0);
+        const maxY = Math.min(GH - 1, Math.max(y0, y1) | 0);
+        for (let y = minY; y <= maxY; y++) {
+          for (let x = minX; x <= maxX; x++) {
+            setCell(x, y, elType || EL.BLOCK, meta || 0, 0, 0, 0);
+          }
+        }
+      }
+
+      function loadPreset(name) {
+        resetWorld();
+
+        if (name === 'nj_bunker') {
+          // 1) Solid Gray BLOCK Floor Base
+          fillBlockRect(0, GH - 5, GW - 1, GH - 1, EL.BLOCK);
+
+          // 2) Top-Center Iconic Orange Core inside Stepped 4x4 Gray BLOCK Ring (cx=190, cy=38)
+          const cx = 190, cy = 38;
+          for (let by = 0; by < 92; by += 4) {
+            for (let bx = 132; bx < 248; bx += 4) {
+              const dx = (bx + 2) - cx;
+              const dy = (by + 2) - cy;
+              const dist = Math.sqrt(dx * dx + dy * dy);
+              if (dist >= 33 && dist <= 43) {
+                fillBlockRect(bx, by, bx + 3, by + 3, EL.BLOCK);
+              } else if (dist < 33) {
+                fillBlockRect(bx, by, bx + 3, by + 3, EL.MAGMA);
+              }
+            }
+          }
+
+          // 3) Horizontal Yellow-Green Acid Emitter Sky Bars Left & Right of the Orange Core!
+          // Notice how the central core blocks the middle (x=136..244), creating the exact dark shadow column!
+          fillBlockRect(0, 34, 146, 37, EL.CLONE, EL.ACID);
+          fillBlockRect(234, 38, GW - 1, 41, EL.CLONE, EL.ACID);
+
+          // 4) Left-Side Gray BLOCK "N" Structure (x=52..138, y=156..294)
+          // Left pillar of N
+          fillBlockRect(48, 288, 63, 294, EL.BLOCK);
+          fillBlockRect(52, 156, 63, 294, EL.BLOCK);
+          // Right pillar of N
+          fillBlockRect(128, 156, 138, 294, EL.BLOCK);
+          fillBlockRect(120, 286, 138, 294, EL.BLOCK);
+          // Diagonal of N (with small central breach at x=86..98 where glowing acid cascades down!)
+          for (let step = 0; step < 14; step++) {
+            const sx = 60 + step * 5;
+            const sy = 166 + step * 9;
+            if (step === 6 || step === 7) continue; // Classic waterfall gap seen in screenshot!
+            fillBlockRect(sx, sy, sx + 7, sy + 14, EL.BLOCK);
+          }
+
+          // Pre-fill glowing yellow-green ACID lake on the bottom-left + airborne falling acid rain!
+          for (let y = 212; y < GH - 5; y++) {
+            for (let x = 2; x < 52; x++) {
+              if (y > 214 + ((52 - x) * 0.14)) {
+                setCell(x, y, EL.ACID, 0, 0, 0, 0);
+              }
+            }
+          }
+          // Pre-fill small acid mound inside the N base & right flank of N
+          for (let y = 225; y < GH - 5; y++) {
+            for (let x = 96; x < 128; x++) {
+              if (y > 235 + Math.abs(x - 114) * 0.5 && gridType[y * GW + x] === EL.EMPTY) {
+                setCell(x, y, EL.ACID, 0, 0, 0, 0);
+              }
+            }
+          }
+          // Pre-scatter falling yellow-green ACID droplets in left & right sky so frame 0 looks rich!
+          for (let k = 0; k < 2100; k++) {
+            const isLeft = Math.random() < 0.54;
+            const rx = isLeft ? ((Math.random() * 145) | 0) : (235 + ((Math.random() * 163) | 0));
+            const ry = 43 + ((Math.random() * 245) | 0);
+            // Skip inside the right-side bubble shelter!
+            const bdx = (rx - 310) / 76;
+            const bdy = (ry - 178) / 70;
+            if (rx >= 235 && (ry >= 178 && rx >= 236 && rx <= 384 || (bdx * bdx + bdy * bdy <= 1.04))) continue;
+            if (inBounds(rx, ry) && gridType[ry * GW + rx] === EL.EMPTY) {
+              setCell(rx, ry, EL.ACID, 0, 0, (Math.random() - 0.5) * 0.3, 0.8 + Math.random() * 1.4);
+            }
+          }
+
+          // 5) Right-Side Gray BLOCK "J" Structure inside Protective BUBBLE Dome (x=252..358, y=140..286)
+          // Top horizontal crossbar of J
+          fillBlockRect(268, 140, 356, 147, EL.BLOCK);
+          // Vertical stem of J
+          fillBlockRect(318, 148, 326, 236, EL.BLOCK);
+          fillBlockRect(315, 210, 323, 258, EL.BLOCK);
+          // Curved bottom hook of J (stepped 4x4 pixels matching screenshot!)
+          fillBlockRect(308, 254, 318, 274, EL.BLOCK);
+          fillBlockRect(298, 270, 311, 281, EL.BLOCK);
+          fillBlockRect(274, 278, 300, 286, EL.BLOCK);
+          fillBlockRect(262, 270, 276, 281, EL.BLOCK);
+          fillBlockRect(253, 256, 263, 273, EL.BLOCK);
+
+          // Protective Arch BUBBLE Shield around the J Bunker!
+          createBubbleLoop(310, 178, 74, 68, 74, true);
+
+          // 6) Player 1 (Square Head) & Player 2 (Circle Head) standing safely inside the J hook!
+          spawnPlayer(278, 278, 0); // P1 Square Head on left
+          spawnPlayer(297, 278, 1); // P2 Circle Head on right
+
+          // Fighter on the left N structure
+          spawnFighter(118, 285);
+          balls.push({ x: 104, y: 214, vx: 0.2, vy: 0, element: EL.MAGMA });
+
+        } else if (name === 'volcano_eco') {
+          fillBlockRect(0, GH - 5, GW - 1, GH - 1, EL.BLOCK);
+          // Left Volcano Cone
+          for (let y = 160; y < GH - 5; y++) {
+            const halfW = 24 + ((y - 160) * 0.58) | 0;
+            for (let x = 95 - halfW; x <= 95 + halfW; x++) {
+              if (Math.abs(x - 95) < 11 && y > 165) {
+                setCell(x, y, EL.MAGMA, 0, 0, 0, 0);
+              } else {
+                setCell(x, y, EL.STONE, 0, 0, 0, 0);
+              }
+            }
+          }
+          fillBlockRect(88, GH - 14, 102, GH - 9, EL.CLONE, EL.MAGMA);
+
+          // Central Water Lake & Soil Eco Terrace on Right
+          fillBlockRect(175, 245, 182, GH - 5, EL.STONE);
+          for (let y = 252; y < GH - 5; y++) {
+            for (let x = 183; x < 268; x++) {
+              setCell(x, y, EL.WATER, 0, 0, 0, 0);
+            }
+          }
+          for (let y = 235; y < GH - 5; y++) {
+            for (let x = 268; x < 392; x++) {
+              const hill = (Math.sin(x * 0.06) * 10) | 0;
+              if (y > 242 + hill) {
+                setCell(x, y, EL.SOIL, y < 254 + hill ? 220 : 40, 0, 0, 0);
+              }
+            }
+          }
+          // Plant Seeds & Ants
+          for (let sx = 282; sx <= 376; sx += 18) {
+            setCell(sx, 225, EL.SEED, 0, 18, 0, 0);
+          }
+          setCell(320, 272, EL.ANT, 0, 0, 0, 0);
+          setCell(340, 276, EL.ANT, 2, 0, 0, 0);
+          wheels.push({ x: 225, y: 205, angle: 0, omega: 0.04 });
+          fillBlockRect(220, 130, 228, 134, EL.CLONE, EL.WATER);
+
+          spawnPlayer(295, 228, 0);
+          spawnPlayer(350, 228, 1);
+
+        } else if (name === 'thunder_circuit') {
+          fillBlockRect(0, GH - 5, GW - 1, GH - 1, EL.BLOCK);
+          // Metal wires leading to C-4 & Nitro chambers
+          fillBlockRect(60, 110, 68, 190, EL.METAL);
+          fillBlockRect(60, 190, 165, 195, EL.METAL);
+          fillBlockRect(165, 180, 192, 208, EL.C4);
+
+          fillBlockRect(235, 110, 243, 190, EL.METAL);
+          fillBlockRect(235, 190, 320, 195, EL.METAL);
+          // Glass vat of Nitro
+          fillBlockRect(316, 175, 320, 222, EL.GLASS);
+          fillBlockRect(364, 175, 368, 222, EL.GLASS);
+          fillBlockRect(316, 222, 368, 226, EL.GLASS);
+          for (let y = 192; y < 222; y++) {
+            for (let x = 321; x < 364; x++) {
+              setCell(x, y, EL.NITRO, 0, 0, 0, 0);
+            }
+          }
+
+          // Fireworks platform & protective bunker for P1/P2
+          fillBlockRect(80, 255, 145, 261, EL.BLOCK);
+          for (let x = 88; x < 138; x += 3) {
+            setCell(x, 252, EL.FIREWORKS, 0, 0, 0, 0);
+          }
+          setCell(86, 253, EL.TORCH, 0, 0, 0, 0);
+
+          fillBlockRect(210, 250, 285, 256, EL.BLOCK);
+          createBubbleLoop(248, 250, 44, 42, 48, false);
+          spawnPlayer(236, 288, 0);
+          spawnPlayer(258, 288, 1);
+          boxes.push({ x: 120, y: 284, vx: 0, vy: 0, hp: 100 });
+          balls.push({ x: 155, y: 280, vx: 1.2, vy: -1, element: 0 });
+          // Trigger an initial lightning bolt on metal lightning rod!
+          castThunderBolt(64, 20);
+
+        } else {
+          // Authentic Dan-Ball 0-DOT pure blank canvas ready for freehand player drawing!
+        }
+      }
+
+      // =========================================================================
+      // 9. THREE.JS WEBGL ENGINE (2D Shader View + 3D Instanced Voxel Diorama View)
+      // =========================================================================
+      const canvasWrap = document.getElementById('canvasWrap');
+      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setClearColor(0x050609, 1);
+      canvasWrap.appendChild(renderer.domElement);
+
+      const scene = new THREE.Scene();
+
+      // Orthographic Camera for pixel-crisp 2D Classic Dan-Ball View
+      const cam2D = new THREE.OrthographicCamera(-GW / 2, GW / 2, GH / 2, -GH / 2, 0.1, 1000);
+      cam2D.position.set(0, 0, 200);
+      cam2D.lookAt(0, 0, 0);
+
+      // Perspective Camera for 3D Voxel Sandbox Diorama View
+      const cam3D = new THREE.PerspectiveCamera(44, GW / GH, 1, 2400);
+      const orbitState = {
+        yaw: -0.32, pitch: 0.44, dist: 430, targetX: 0, targetY: -10, targetZ: 0,
+        goalYaw: -0.32, goalPitch: 0.44, goalDist: 430, goalTargetX: 0, goalTargetY: -10
+      };
+
+      function updateCam3DFromOrbit(snapImmediate) {
+        if (snapImmediate) {
+          orbitState.yaw = orbitState.goalYaw;
+          orbitState.pitch = orbitState.goalPitch;
+          orbitState.dist = orbitState.goalDist;
+          orbitState.targetX = orbitState.goalTargetX;
+          orbitState.targetY = orbitState.goalTargetY;
+        } else {
+          const k = 0.25;
+          orbitState.yaw += (orbitState.goalYaw - orbitState.yaw) * k;
+          orbitState.pitch += (orbitState.goalPitch - orbitState.pitch) * k;
+          orbitState.dist += (orbitState.goalDist - orbitState.dist) * k;
+          orbitState.targetX += (orbitState.goalTargetX - orbitState.targetX) * k;
+          orbitState.targetY += (orbitState.goalTargetY - orbitState.targetY) * k;
+        }
+        const cp = Math.cos(orbitState.pitch);
+        const sp = Math.sin(orbitState.pitch);
+        const sy = Math.sin(orbitState.yaw);
+        const cy = Math.cos(orbitState.yaw);
+        cam3D.position.set(
+          orbitState.targetX + orbitState.dist * cp * sy,
+          orbitState.targetY - orbitState.dist * sp * 0.72,
+          orbitState.targetZ + orbitState.dist * cp * cy
+        );
+        cam3D.up.set(0, 1, 0);
+        cam3D.lookAt(orbitState.targetX, orbitState.targetY, orbitState.targetZ);
+      }
+      updateCam3DFromOrbit(true);
+
+      // Bright, Readable 3D Lighting (Zero muddy dark shadows!)
+      const hemiLight = new THREE.HemisphereLight(0xf8fafc, 0x334155, 0.95);
+      scene.add(hemiLight);
+      const dirLight = new THREE.DirectionalLight(0xffffff, 0.88);
+      dirLight.position.set(160, 220, 320);
+      scene.add(dirLight);
+      const fillLight = new THREE.DirectionalLight(0xa5f3fc, 0.35);
+      fillLight.position.set(-220, -120, 180);
+      scene.add(fillLight);
+
+      // --- 2D GPU DataTextures (Particle RGBA + Coarse Air/Glow Field) ---
+      const simPixels = new Uint8Array(GSIZE * 4);
+      const simTex = new THREE.DataTexture(simPixels, GW, GH, THREE.RGBAFormat);
+      simTex.magFilter = THREE.NearestFilter;
+      simTex.minFilter = THREE.NearestFilter;
+      simTex.flipY = false;
+      simTex.needsUpdate = true;
+
+      const airPixels = new Uint8Array(FSIZE * 4);
+      const airTex = new THREE.DataTexture(airPixels, FW, FH, THREE.RGBAFormat);
+      airTex.magFilter = THREE.LinearFilter;
+      airTex.minFilter = THREE.LinearFilter;
+      airTex.flipY = false;
+      airTex.needsUpdate = true;
+
+      // Custom GLSL Shader for Dan-Ball Neon Glow Aura + Air Pressure Visualization
+      const simPlaneMat = new THREE.ShaderMaterial({
+        uniforms: {
+          uSimTex: { value: simTex },
+          uAirTex: { value: airTex },
+          uBgMode: { value: 1 },
+          uDim2D:  { value: 1.0 }
+        },
+        vertexShader: `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform sampler2D uSimTex;
+          uniform sampler2D uAirTex;
+          uniform int uBgMode;
+          uniform float uDim2D;
+          varying vec2 vUv;
+
+          void main() {
+            vec2 simUv = vec2(vUv.x, 1.0 - vUv.y);
+            vec4 cell = texture2D(uSimTex, simUv);
+            vec4 air  = texture2D(uAirTex, simUv);
+
+            vec3 bg = vec3(0.025, 0.028, 0.036);
+
+            // Air Pressure & Glow Aura Background Modes
+            if (uBgMode == 1) {
+              // Dan-Ball Signature Soft Glow Bloom around Acid / Magma / Fire / Laser!
+              vec3 glowTint = vec3(0.0);
+              vec2 texel = vec2(1.0 / 100.0, 1.0 / 75.0);
+              float gCenter = air.b;
+              float gBlur = (
+                texture2D(uAirTex, simUv + vec2( texel.x, 0.0)).b +
+                texture2D(uAirTex, simUv + vec2(-texel.x, 0.0)).b +
+                texture2D(uAirTex, simUv + vec2(0.0,  texel.y)).b +
+                texture2D(uAirTex, simUv + vec2(0.0, -texel.y)).b +
+                texture2D(uAirTex, simUv + vec2( texel.x * 2.2,  texel.y * 2.2)).b +
+                texture2D(uAirTex, simUv + vec2(-texel.x * 2.2,  texel.y * 2.2)).b +
+                texture2D(uAirTex, simUv + vec2( texel.x * 2.2, -texel.y * 2.2)).b +
+                texture2D(uAirTex, simUv + vec2(-texel.x * 2.2, -texel.y * 2.2)).b
+              ) * 0.125;
+              float aura = clamp(gCenter * 0.5 + gBlur * 0.85, 0.0, 1.0);
+              // air.a encodes dominant warm(orange) vs acid(chartreuse) hue
+              vec3 acidHue  = vec3(0.62, 0.82, 0.08);
+              vec3 warmHue  = vec3(0.95, 0.36, 0.06);
+              glowTint = mix(acidHue, warmHue, air.a) * aura * 0.58;
+              bg += glowTint;
+            } else if (uBgMode == 2) {
+              float vx = (air.r - 0.5) * 2.0;
+              float vy = (air.g - 0.5) * 2.0;
+              float spd = clamp(length(vec2(vx, vy)) * 2.2, 0.0, 1.0);
+              bg += vec3(max(0.0, vx), spd * 0.45, max(0.0, -vx) + abs(vy) * 0.6) * 0.75;
+            }
+
+            vec3 finalCol = mix(bg, cell.rgb, step(0.1, cell.a));
+            gl_FragColor = vec4(finalCol * uDim2D, 1.0);
+          }
+        `
+      });
+
+      const simPlaneMesh = new THREE.Mesh(new THREE.PlaneBufferGeometry(GW, GH), simPlaneMat);
+      simPlaneMesh.position.set(0, 0, 0);
+      scene.add(simPlaneMesh);
+
+      // --- 3D Stage Frame & Instanced Voxel Cloud (Active in 3D Mode) ---
+      const group3D = new THREE.Group();
+      group3D.visible = false;
+      scene.add(group3D);
+
+      const frameGeo = new THREE.EdgesGeometry(new THREE.BoxBufferGeometry(GW + 4, GH + 4, 26));
+      const frameLines = new THREE.LineSegments(frameGeo, new THREE.LineBasicMaterial({ color: 0x3b455e }));
+      frameLines.position.set(0, 0, 11);
+      group3D.add(frameLines);
+
+      // High-speed GPU Custom Instanced Voxel Mesh (supports up to 48,000 live 3D voxels at 60 FPS!)
+      const MAX_VOXELS = 48000;
+      const baseBox = new THREE.BoxBufferGeometry(1, 1, 1);
+      const instGeo = new THREE.InstancedBufferGeometry();
+      instGeo.index = baseBox.index;
+      instGeo.attributes.position = baseBox.attributes.position;
+      instGeo.attributes.normal = baseBox.attributes.normal;
+
+      const instTransform = new Float32Array(MAX_VOXELS * 4); // x, y, zScale, xyScale
+      const instColor     = new Float32Array(MAX_VOXELS * 3); // r, g, b
+      const attrTrans = new THREE.InstancedBufferAttribute(instTransform, 4);
+      const attrCol   = new THREE.InstancedBufferAttribute(instColor, 3);
+      attrTrans.setUsage(THREE.DynamicDrawUsage);
+      attrCol.setUsage(THREE.DynamicDrawUsage);
+      instGeo.setAttribute('aTrans', attrTrans);
+      instGeo.setAttribute('aColor', attrCol);
+      instGeo.instanceCount = 0;
+
+      const voxelMat = new THREE.ShaderMaterial({
+        vertexShader: `
+          attribute vec4 aTrans;
+          attribute vec3 aColor;
+          varying vec3 vColor;
+          varying vec3 vNormal;
+          varying vec3 vLocalPos;
+          varying float vEmissive;
+          void main() {
+            vColor = aColor;
+            vNormal = normal;
+            vLocalPos = position;
+            float xyScale = abs(aTrans.w);
+            vEmissive = aTrans.w < 0.0 ? 1.0 : 0.0;
+            vec3 scaled = vec3(position.x * xyScale, position.y * xyScale, (position.z + 0.5) * aTrans.z);
+            vec3 worldPos = scaled + vec3(aTrans.x, aTrans.y, 0.0);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(worldPos, 1.0);
+          }
+        `,
+        fragmentShader: `
+          varying vec3 vColor;
+          varying vec3 vNormal;
+          varying vec3 vLocalPos;
+          varying float vEmissive;
+          void main() {
+            vec3 lightDir1 = normalize(vec3(0.42, 0.65, 0.86));
+            vec3 lightDir2 = normalize(vec3(-0.55, -0.28, 0.52));
+            float diff1 = max(dot(vNormal, lightDir1), 0.0);
+            float diff2 = max(dot(vNormal, lightDir2), 0.0);
+            // Subtle architectural voxel face edge bevel highlight/AO
+            vec3 ap = abs(vLocalPos);
+            float edgeDist = max(min(ap.x, ap.y), min(max(ap.x, ap.y), ap.z));
+            float bevel = smoothstep(0.42, 0.5, edgeDist);
+            float shade = mix(0.56 + diff1 * 0.42 + diff2 * 0.18 - bevel * 0.1, 1.12, vEmissive);
+            gl_FragColor = vec4(clamp(vColor * shade, 0.0, 1.0), 1.0);
+          }
+        `
+      });
+
+      const voxelMesh = new THREE.Mesh(instGeo, voxelMat);
+      voxelMesh.frustumCulled = false;
+      group3D.add(voxelMesh);
+
+      // 3D Volumetric Entities Pool (Stickmen P1/P2/Fighters, Crates, Balls, Paddle Wheels in 3D Mode!)
+      const entities3DGroup = new THREE.Group();
+      group3D.add(entities3DGroup);
+
+      const sharedCubeGeo = new THREE.BoxBufferGeometry(1, 1, 1);
+      const sharedSphereGeo = new THREE.SphereBufferGeometry(1, 14, 10);
+
+      function make3DStickmanMesh(isSquareHead) {
+        const root = new THREE.Group();
+        const bodyMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc, emissive: 0x334155 });
+        const headMat = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x475569 });
+        const head = new THREE.Mesh(isSquareHead ? sharedCubeGeo : sharedSphereGeo, headMat);
+        head.scale.set(isSquareHead ? 4.2 : 2.4, isSquareHead ? 4.2 : 2.4, isSquareHead ? 4.2 : 2.4);
+        head.position.set(0, 11.4, 0);
+        const torso = new THREE.Mesh(sharedCubeGeo, bodyMat);
+        torso.scale.set(1.8, 4.4, 2.2);
+        torso.position.set(0, 7.2, 0);
+        const legL = new THREE.Mesh(sharedCubeGeo, bodyMat);
+        legL.scale.set(1.3, 5.2, 1.5);
+        legL.position.set(-1.3, 2.6, 0);
+        const legR = new THREE.Mesh(sharedCubeGeo, bodyMat);
+        legR.scale.set(1.3, 5.2, 1.5);
+        legR.position.set(1.3, 2.6, 0);
+        const arms = new THREE.Mesh(sharedCubeGeo, bodyMat);
+        arms.scale.set(5.2, 1.2, 1.5);
+        arms.position.set(0, 8.0, 0);
+        root.add(head, torso, legL, legR, arms);
+        root.userData = { headMat, bodyMat, legL, legR };
+        root.visible = false;
+        entities3DGroup.add(root);
+        return root;
+      }
+
+      const p1Mesh3D = make3DStickmanMesh(true);
+      const p2Mesh3D = make3DStickmanMesh(false);
+      const fighterPool3D = Array.from({ length: 24 }, () => {
+        const m = make3DStickmanMesh(false);
+        m.userData.bodyMat.color.setHex(0xfb7185);
+        m.userData.bodyMat.emissive.setHex(0x4c0519);
+        m.userData.headMat.color.setHex(0xf43f5e);
+        return m;
+      });
+      const boxPool3D = Array.from({ length: 30 }, () => {
+        const m = new THREE.Mesh(sharedCubeGeo, new THREE.MeshLambertMaterial({ color: 0xd97706, emissive: 0x451a03 }));
+        m.scale.set(9, 9, 9);
+        m.visible = false;
+        entities3DGroup.add(m);
+        return m;
+      });
+      const ballPool3D = Array.from({ length: 25 }, () => {
+        const m = new THREE.Mesh(sharedSphereGeo, new THREE.MeshLambertMaterial({ color: 0xfacc15, emissive: 0x422006 }));
+        m.scale.set(4.2, 4.2, 4.2);
+        m.visible = false;
+        entities3DGroup.add(m);
+        return m;
+      });
+      const wheelPool3D = Array.from({ length: 18 }, () => {
+        const g = new THREE.Group();
+        const bladeMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0, emissive: 0x334155 });
+        const b1 = new THREE.Mesh(sharedCubeGeo, bladeMat); b1.scale.set(25, 2.0, 8);
+        const b2 = new THREE.Mesh(sharedCubeGeo, bladeMat); b2.scale.set(2.0, 25, 8);
+        const hub = new THREE.Mesh(sharedSphereGeo, new THREE.MeshLambertMaterial({ color: 0xfbbf24, emissive: 0x78350f }));
+        hub.scale.set(2.8, 2.8, 5);
+        g.add(b1, b2, hub);
+        g.visible = false;
+        entities3DGroup.add(g);
+        return g;
+      });
+
+      // --- Dynamic LineSegments Overlay for Stickmen (P1/P2/Fighters), Bubbles, Boxes, Balls, Wheels, Wind Lines & Brush Cursor ---
+      const MAX_SEG_VERTS = 12000;
+      const linePositions = new Float32Array(MAX_SEG_VERTS * 3);
+      const lineColors    = new Float32Array(MAX_SEG_VERTS * 3);
+      const overlayGeo = new THREE.BufferGeometry();
+      overlayGeo.setAttribute('position', new THREE.BufferAttribute(linePositions, 3).setUsage(THREE.DynamicDrawUsage));
+      overlayGeo.setAttribute('color', new THREE.BufferAttribute(lineColors, 3).setUsage(THREE.DynamicDrawUsage));
+      const overlayLines = new THREE.LineSegments(
+        overlayGeo,
+        new THREE.LineBasicMaterial({ vertexColors: true, linewidth: 2 })
+      );
+      overlayLines.frustumCulled = false;
+      scene.add(overlayLines);
+
+      // 3D Stickmen & Objects Meshes Pool (for crisp 3D depth when in 3D Voxel Mode)
+      let segVertPtr = 0;
+      function pushSeg(x1, y1, z1, x2, y2, z2, r, g, b) {
+        if (segVertPtr + 2 >= MAX_SEG_VERTS) return;
+        const p = segVertPtr * 3;
+        linePositions[p]     = x1; linePositions[p + 1] = y1; linePositions[p + 2] = z1;
+        linePositions[p + 3] = x2; linePositions[p + 4] = y2; linePositions[p + 5] = z2;
+        lineColors[p]     = r; lineColors[p + 1] = g; lineColors[p + 2] = b;
+        lineColors[p + 3] = r; lineColors[p + 4] = g; lineColors[p + 5] = b;
+        segVertPtr += 2;
+      }
+
+      function gxToWorld(gx) { return gx - GW * 0.5 + 0.5; }
+      function gyToWorld(gy) { return GH * 0.5 - gy - 0.5; }
+
+      function pushCircleSegs(wx, wy, wz, rad, segs, r, g, b) {
+        for (let s = 0; s < segs; s++) {
+          const a1 = (s / segs) * Math.PI * 2;
+          const a2 = ((s + 1) / segs) * Math.PI * 2;
+          pushSeg(
+            wx + Math.cos(a1) * rad, wy + Math.sin(a1) * rad, wz,
+            wx + Math.cos(a2) * rad, wy + Math.sin(a2) * rad, wz,
+            r, g, b
+          );
+        }
+      }
+
+      function pushRectSegs(wx, wy, wz, hw, hh, r, g, b) {
+        pushSeg(wx - hw, wy - hh, wz, wx + hw, wy - hh, wz, r, g, b);
+        pushSeg(wx + hw, wy - hh, wz, wx + hw, wy + hh, wz, r, g, b);
+        pushSeg(wx + hw, wy + hh, wz, wx - hw, wy + hh, wz, r, g, b);
+        pushSeg(wx - hw, wy + hh, wz, wx - hw, wy - hh, wz, r, g, b);
+      }
+
+      // =========================================================================
+      // 10. TEXTURE & 3D VOXEL BUFFER SYNCHRONIZATION
+      // =========================================================================
+      const simPixels32 = new Uint32Array(simPixels.buffer);
+      const IS_LITTLE_ENDIAN = (() => {
+        const b = new ArrayBuffer(4);
+        new Uint8Array(b)[0] = 0x11;
+        return new Uint32Array(b)[0] === 0x11;
+      })();
+      const coarseGlow = new Float32Array(FSIZE);
+      const coarseWarm = new Float32Array(FSIZE);
+      const blockMergedFlag = new Uint8Array(FSIZE);
+
+      function syncVisualBuffers() {
+        coarseGlow.fill(0);
+        coarseWarm.fill(0);
+
+        const is3D = (viewMode === '3d');
+        if (is3D) blockMergedFlag.fill(0);
+        let voxCount = 0;
+        const stride3D = (is3D && activeDotCount > MAX_VOXELS) ? 2 : 1;
+
+        for (let y = 0; y < GH; y++) {
+          const row = y * GW;
+          const fy = (y >> 2) * FW;
+          for (let x = 0; x < GW; x++) {
+            const i = row + x;
+            const t = gridType[i];
+
+            if (t === EL.EMPTY) {
+              simPixels32[i] = 0;
+              continue;
+            }
+
+            let r = EL_R[t];
+            let g = EL_G[t];
+            let b = EL_B[t];
+
+            // Dynamic per-element visual nuances
+            if (t === EL.FIRE) {
+              const life = gridLife[i];
+              const hue = gridMeta[i];
+              if (hue >= 100) {
+                // Firework colorful sparks!
+                r = (hue * 17) & 255;
+                g = (hue * 59 + 90) & 255;
+                b = (hue * 113 + 160) & 255;
+              } else {
+                r = 255;
+                g = Math.min(245, 50 + life * 5);
+                b = life > 26 ? 95 : 15;
+              }
+            } else if (t === EL.MAGMA) {
+              const flick = ((x * 13 + y * 7 + frameTick * 3) & 31);
+              r = 255;
+              g = 72 + flick;
+              b = 14;
+            } else if (t === EL.ACID) {
+              const flick = ((x * 7 + y * 11 + frameTick * 2) & 31);
+              r = 205 + (flick >> 1);
+              g = 255;
+              b = 18 + flick;
+            } else if (t === EL.SOIL && gridMeta[i] > 50) {
+              // Wet rich soil
+              r = 104; g = 62; b = 16;
+            } else if ((t === EL.METAL || t === EL.SEAWATER || t === EL.WATER) && gridLife[i] > 0) {
+              // Electrified conductor flash!
+              r = 250; g = 250; b = 150;
+            } else if (t === EL.VIRUS) {
+              const pulse = ((frameTick * 4 + x * 5 + y * 3) & 31);
+              r = 210 + pulse; g = 45 + (pulse >> 1); b = 240;
+            }
+
+            if (IS_LITTLE_ENDIAN) {
+              simPixels32[i] = 0xFF000000 | (b << 16) | (g << 8) | r;
+            } else {
+              const p4 = i << 2;
+              simPixels[p4] = r; simPixels[p4 + 1] = g; simPixels[p4 + 2] = b; simPixels[p4 + 3] = 255;
+            }
+
+            const gl = EL_GLOW[t];
+            if (gl > 0) {
+              const fi = fy + (x >> 2);
+              coarseGlow[fi] += gl * 0.055;
+              if (t === EL.FIRE || t === EL.MAGMA || t === EL.TORCH) {
+                coarseWarm[fi] += gl * 0.055;
+              }
+            }
+
+            if (is3D && voxCount < MAX_VOXELS) {
+              if (t === EL.BLOCK) {
+                // Coalesce 4x4 macro-blocks into a single clean 4x4x20 3D architectural pillar (16x instance reduction!)
+                const fi = fy + (x >> 2);
+                if (blockMergedFlag[fi]) continue;
+                if ((x & 3) === 0 && (y & 3) === 0 && x + 3 < GW && y + 3 < GH &&
+                    gridType[i + 3] === EL.BLOCK && gridType[i + 3 * GW] === EL.BLOCK && gridType[i + 3 * GW + 3] === EL.BLOCK) {
+                  blockMergedFlag[fi] = 1;
+                  const ti = voxCount << 2;
+                  const ci = voxCount * 3;
+                  instTransform[ti]     = gxToWorld(x + 1.5);
+                  instTransform[ti + 1] = gyToWorld(y + 1.5);
+                  instTransform[ti + 2] = EL_ZHEIGHT[t];
+                  instTransform[ti + 3] = 4.02;
+                  instColor[ci]     = r / 255;
+                  instColor[ci + 1] = g / 255;
+                  instColor[ci + 2] = b / 255;
+                  voxCount++;
+                  continue;
+                }
+              }
+              if (!EL_IS_SOLID[t] && stride3D === 2 && ((x + y) & 1) === 1) continue;
+              const ti = voxCount << 2;
+              const ci = voxCount * 3;
+              const isSelfLit = (gl >= 100);
+              instTransform[ti]     = gxToWorld(x);
+              instTransform[ti + 1] = gyToWorld(y);
+              instTransform[ti + 2] = EL_ZHEIGHT[t];
+              instTransform[ti + 3] = isSelfLit ? -1.04 : 1.02;
+              instColor[ci]     = r / 255;
+              instColor[ci + 1] = g / 255;
+              instColor[ci + 2] = b / 255;
+              voxCount++;
+            }
+          }
+        }
+
+        simTex.needsUpdate = true;
+
+        // Populate Coarse Air + Glow DataTexture
+        for (let fi = 0; fi < FSIZE; fi++) {
+          const a4 = fi << 2;
+          airPixels[a4]     = Math.max(0, Math.min(255, ((airVx[fi] * 0.12 + 0.5) * 255) | 0));
+          airPixels[a4 + 1] = Math.max(0, Math.min(255, ((airVy[fi] * 0.12 + 0.5) * 255) | 0));
+          const gTotal = Math.min(1.0, coarseGlow[fi] * 0.26);
+          airPixels[a4 + 2] = (gTotal * 255) | 0;
+          const warmRatio = coarseGlow[fi] > 0.001 ? Math.min(1.0, coarseWarm[fi] / coarseGlow[fi]) : 0.0;
+          airPixels[a4 + 3] = (warmRatio * 255) | 0;
+        }
+        airTex.needsUpdate = true;
+
+        if (is3D) {
+          instGeo.instanceCount = voxCount;
+          attrTrans.needsUpdate = true;
+          attrCol.needsUpdate = true;
+        }
+
+        // Build Overlay Vector Lines (Bubbles, Players P1/P2, Fighters, Boxes, Balls, Wheels, Wind Lines, Brush)
+        segVertPtr = 0;
+        const zFront = is3D ? 11 : 2;
+
+        // Optional Wind Vector Lines (bgMode === 3)
+        if (bgMode === 3) {
+          for (let fy = 1; fy < FH; fy += 2) {
+            for (let fx = 1; fx < FW; fx += 2) {
+              const fi = fy * FW + fx;
+              const vx = airVx[fi], vy = airVy[fi];
+              if (vx * vx + vy * vy > 0.03) {
+                const wx = gxToWorld(fx * 4 + 2);
+                const wy = gyToWorld(fy * 4 + 2);
+                pushSeg(wx, wy, 1, wx + vx * 3.2, wy - vy * 3.2, 1, 0.25, 0.78, 0.95);
+              }
+            }
+          }
+        }
+
+        // Render Elastic Bubbles (Shimmering Cyan-Green Forcefield Dots & Membrane, matching screenshot!)
+        for (let b = 0; b < bubbles.length; b++) {
+          const bub = bubbles[b];
+          const nodes = bub.nodes;
+          const N = nodes.length;
+          const segs = bub.closed ? N : (N - 1);
+          for (let k = 0; k < segs; k++) {
+            const n1 = nodes[k];
+            const n2 = nodes[(k + 1) % N];
+            const x1 = gxToWorld(n1.x), y1 = gyToWorld(n1.y);
+            const x2 = gxToWorld(n2.x), y2 = gyToWorld(n2.y);
+            const pulse = 0.65 + 0.35 * Math.sin(frameTick * 0.15 + k * 0.7);
+            pushSeg(x1, y1, zFront, x2, y2, zFront, 0.28 * pulse, 0.95 * pulse, 0.62 * pulse);
+            if (is3D) {
+              pushSeg(x1, y1, 1, x1, y1, 18, 0.18, 0.68, 0.48);
+              pushSeg(x1, y1, 18, x2, y2, 18, 0.35, 1.0, 0.68);
+            }
+          }
+        }
+
+        // Render Players: P1 = Square Head (left in J), P2 = Circle Head (right in J) — Exact match to screenshot!
+        for (let i = 0; i < players.length; i++) {
+          const p = players[i];
+          const wx = gxToWorld(p.x);
+          const wy = gyToWorld(p.y); // Foot position
+          let cr = 0.96, cg = 0.96, cb = 0.96;
+          if (p.slot === 1) { cr = 0.98; cg = 0.92; cb = 0.78; } // Subtle warm tint on P2 like screenshot
+          if (p.element > 0) {
+            cr = EL_R[p.element] / 255;
+            cg = EL_G[p.element] / 255;
+            cb = EL_B[p.element] / 255;
+          }
+
+          const stride = Math.sin(p.walkPhase) * (Math.abs(p.vx) > 0.1 ? 2.6 : 0.7);
+          // Legs & Torso (12px classic Dan-Ball stickman proportions)
+          pushSeg(wx - 1.6 - stride * 0.5, wy, zFront, wx, wy + 5.5, zFront, 0.95, 0.95, 0.95);
+          pushSeg(wx + 1.6 + stride * 0.5, wy, zFront, wx, wy + 5.5, zFront, 0.95, 0.95, 0.95);
+          pushSeg(wx, wy + 5.5, zFront, wx, wy + 9.2, zFront, 0.95, 0.95, 0.95);
+          // Arms
+          pushSeg(wx - 2.4, wy + 6.5, zFront, wx + 2.4 * p.facing, wy + 8.2, zFront, 0.95, 0.95, 0.95);
+
+          if (p.slot === 0) {
+            // P1: Iconic Square Head!
+            pushRectSegs(wx, wy + 11.4, zFront, 2.1, 2.1, cr, cg, cb);
+          } else {
+            // P2: Iconic Circle Head!
+            pushCircleSegs(wx, wy + 11.4, zFront, 2.2, 10, cr, cg, cb);
+          }
+        }
+
+        // Render Fighters (Autonomous Kung-Fu Stickmen)
+        for (let i = 0; i < fighters.length; i++) {
+          const f = fighters[i];
+          const wx = gxToWorld(f.x);
+          const wy = gyToWorld(f.y);
+          const stride = Math.sin(f.walkPhase) * 2.4;
+          const kickY = f.kickTimer > 0 ? 4.5 : 0;
+          pushSeg(wx - 1.6, wy, zFront, wx, wy + 5.2, zFront, 1.0, 0.45, 0.48);
+          pushSeg(wx + f.facing * (2.0 + (f.kickTimer > 0 ? 3.5 : stride * 0.4)), wy + kickY, zFront, wx, wy + 5.2, zFront, 1.0, 0.45, 0.48);
+          pushSeg(wx, wy + 5.2, zFront, wx, wy + 8.8, zFront, 1.0, 0.45, 0.48);
+          pushCircleSegs(wx, wy + 10.9, zFront, 2.0, 8, 1.0, 0.35, 0.38);
+        }
+
+        // Render Boxes, Balls & Wheels
+        for (let i = 0; i < boxes.length; i++) {
+          const bx = boxes[i];
+          const wx = gxToWorld(bx.x), wy = gyToWorld(bx.y);
+          pushRectSegs(wx, wy, zFront, 4.5, 4.5, 0.88, 0.56, 0.16);
+          pushSeg(wx - 4.5, wy - 4.5, zFront, wx + 4.5, wy + 4.5, zFront, 0.68, 0.42, 0.12);
+        }
+
+        for (let i = 0; i < balls.length; i++) {
+          const bl = balls[i];
+          const wx = gxToWorld(bl.x), wy = gyToWorld(bl.y);
+          const cr = bl.element ? EL_R[bl.element] / 255 : 0.92;
+          const cg = bl.element ? EL_G[bl.element] / 255 : 0.48;
+          const cb = bl.element ? EL_B[bl.element] / 255 : 0.18;
+          pushCircleSegs(wx, wy, zFront, 4.2, 12, cr, cg, cb);
+          pushCircleSegs(wx, wy, zFront, 3.1, 10, cr * 0.85, cg * 0.85, cb * 0.85);
+        }
+
+        for (let i = 0; i < wheels.length; i++) {
+          const w = wheels[i];
+          const wx = gxToWorld(w.x), wy = gyToWorld(w.y);
+          for (let arm = 0; arm < 4; arm++) {
+            const a = w.angle + arm * Math.PI * 0.5;
+            pushSeg(wx, wy, zFront, wx + Math.cos(a) * 12.5, wy - Math.sin(a) * 12.5, zFront, 0.85, 0.9, 0.96);
+          }
+          pushCircleSegs(wx, wy, zFront, 2.4, 8, 0.98, 0.8, 0.25);
+        }
+
+        // Update 3D Volumetric Entities Pool when in 3D Mode
+        if (is3D) {
+          const p0 = players.find(p => p.slot === 0);
+          const p1 = players.find(p => p.slot === 1);
+          p1Mesh3D.visible = !!p0;
+          if (p0) {
+            p1Mesh3D.position.set(gxToWorld(p0.x), gyToWorld(p0.y), 9.5);
+            const cHex = p0.element > 0 ? ((EL_R[p0.element] << 16) | (EL_G[p0.element] << 8) | EL_B[p0.element]) : 0xffffff;
+            p1Mesh3D.userData.headMat.color.setHex(cHex);
+            const sw = Math.sin(p0.walkPhase) * (Math.abs(p0.vx) > 0.1 ? 0.5 : 0.08);
+            p1Mesh3D.userData.legL.rotation.z = sw;
+            p1Mesh3D.userData.legR.rotation.z = -sw;
+          }
+          p2Mesh3D.visible = !!p1;
+          if (p1) {
+            p2Mesh3D.position.set(gxToWorld(p1.x), gyToWorld(p1.y), 9.5);
+            const cHex = p1.element > 0 ? ((EL_R[p1.element] << 16) | (EL_G[p1.element] << 8) | EL_B[p1.element]) : 0xfef3c7;
+            p2Mesh3D.userData.headMat.color.setHex(cHex);
+            const sw = Math.sin(p1.walkPhase) * (Math.abs(p1.vx) > 0.1 ? 0.5 : 0.08);
+            p2Mesh3D.userData.legL.rotation.z = sw;
+            p2Mesh3D.userData.legR.rotation.z = -sw;
+          }
+          for (let k = 0; k < fighterPool3D.length; k++) {
+            const fm = fighterPool3D[k];
+            const f = fighters[k];
+            fm.visible = !!f;
+            if (f) {
+              fm.position.set(gxToWorld(f.x), gyToWorld(f.y), 9.5);
+              const sw = Math.sin(f.walkPhase) * 0.55;
+              fm.userData.legL.rotation.z = sw;
+              fm.userData.legR.rotation.z = f.kickTimer > 0 ? f.facing * 1.1 : -sw;
+            }
+          }
+          for (let k = 0; k < boxPool3D.length; k++) {
+            const bm = boxPool3D[k], bx = boxes[k];
+            bm.visible = !!bx;
+            if (bx) bm.position.set(gxToWorld(bx.x), gyToWorld(bx.y), 6.5);
+          }
+          for (let k = 0; k < ballPool3D.length; k++) {
+            const bm = ballPool3D[k], bl = balls[k];
+            bm.visible = !!bl;
+            if (bl) {
+              bm.position.set(gxToWorld(bl.x), gyToWorld(bl.y), 6.5);
+              const cHex = bl.element ? ((EL_R[bl.element] << 16) | (EL_G[bl.element] << 8) | EL_B[bl.element]) : 0xfacc15;
+              bm.material.color.setHex(cHex);
+            }
+          }
+          for (let k = 0; k < wheelPool3D.length; k++) {
+            const wm = wheelPool3D[k], w = wheels[k];
+            wm.visible = !!w;
+            if (w) {
+              wm.position.set(gxToWorld(w.x), gyToWorld(w.y), 7.5);
+              wm.rotation.z = -w.angle;
+            }
+          }
+        }
+
+        // Optional 4x4 Pixel Builder Alignment Grid Overlay
+        if (showGridOverlay) {
+          for (let gx = 0; gx <= GW; gx += 16) {
+            const wx = gx - GW * 0.5;
+            const major = (gx % 64 === 0) ? 0.22 : 0.11;
+            pushSeg(wx, -GH * 0.5, zFront - 0.5, wx, GH * 0.5, zFront - 0.5, major, major * 1.1, major * 1.35);
+          }
+          for (let gy = 0; gy <= GH; gy += 16) {
+            const wy = GH * 0.5 - gy;
+            const major = (gy % 64 === 0) ? 0.22 : 0.11;
+            pushSeg(-GW * 0.5, wy, zFront - 0.5, GW * 0.5, wy, zFront - 0.5, major, major * 1.1, major * 1.35);
+          }
+        }
+
+        // Classic Dan-Ball 400x300 Sandbox Frame Border
+        if (!is3D) {
+          pushRectSegs(0, 0, zFront, GW * 0.5, GH * 0.5, 0.36, 0.4, 0.48);
+        }
+
+        // Live Preview for Straight-Line, Rectangle, Hollow Ring, or Drag-Sized Bubble Dome!
+        if (pointer.linePreviewActive) {
+          pushSeg(
+            gxToWorld(pointer.startGx), gyToWorld(pointer.startGy), zFront + 1.5,
+            gxToWorld(pointer.gx), gyToWorld(pointer.gy), zFront + 1.5,
+            1.0, 0.92, 0.35
+          );
+        }
+        if (pointer.shapePreviewMode === 'rect') {
+          const cxw = (gxToWorld(pointer.startGx) + gxToWorld(pointer.gx)) * 0.5;
+          const cyw = (gyToWorld(pointer.startGy) + gyToWorld(pointer.gy)) * 0.5;
+          const hw = Math.abs(pointer.gx - pointer.startGx) * 0.5 + 0.5;
+          const hh = Math.abs(pointer.gy - pointer.startGy) * 0.5 + 0.5;
+          pushRectSegs(cxw, cyw, zFront + 1.5, hw, hh, 1.0, 0.92, 0.35);
+        } else if (pointer.shapePreviewMode === 'ring') {
+          const rad = Math.max(4, Math.hypot(pointer.gx - pointer.startGx, pointer.gy - pointer.startGy));
+          pushCircleSegs(gxToWorld(pointer.startGx), gyToWorld(pointer.startGy), zFront + 1.5, rad, 36, 1.0, 0.92, 0.35);
+        }
+        if (pointer.bubblePreviewActive) {
+          const rx = Math.max(14, Math.abs(pointer.gx - pointer.startGx));
+          const ry = Math.max(14, Math.abs(pointer.gy - pointer.startGy));
+          const segs = 32;
+          const cxw = gxToWorld(pointer.startGx);
+          const cyw = gyToWorld(pointer.startGy);
+          for (let k = 0; k < segs; k++) {
+            const a1 = (k / segs) * Math.PI * 2;
+            const a2 = ((k + 1) / segs) * Math.PI * 2;
+            pushSeg(
+              cxw + Math.cos(a1) * rx, cyw + Math.sin(a1) * ry, zFront + 1.5,
+              cxw + Math.cos(a2) * rx, cyw + Math.sin(a2) * ry, zFront + 1.5,
+              0.25, 0.98, 0.72
+            );
+          }
+        }
+
+        // Render Brush Cursor Reticle on Grid
+        if (pointer.inside) {
+          const wx = gxToWorld(pointer.gx);
+          const wy = gyToWorld(pointer.gy);
+          if (selectedLeft === EL.BLOCK) {
+            if (brushRadius <= 1) {
+              const bx = (pointer.gx >> 2) << 2;
+              const by = (pointer.gy >> 2) << 2;
+              pushRectSegs(gxToWorld(bx + 1.5), gyToWorld(by + 1.5), zFront + 1, 2.0, 2.0, 0.9, 0.95, 1.0);
+            } else if (brushRadius <= 3) {
+              const bx = ((pointer.gx - 2) >> 2) << 2;
+              const by = ((pointer.gy - 2) >> 2) << 2;
+              pushRectSegs(gxToWorld(bx + 3.5), gyToWorld(by + 3.5), zFront + 1, 4.0, 4.0, 0.9, 0.95, 1.0);
+            } else {
+              pushCircleSegs(wx, wy, zFront + 1, brushRadius, 24, 0.9, 0.95, 1.0);
+            }
+          } else {
+            pushCircleSegs(wx, wy, zFront + 1, Math.max(1.5, brushRadius), 20, 0.85, 1.0, 0.45);
+          }
+        }
+
+        overlayGeo.setDrawRange(0, segVertPtr);
+        overlayGeo.attributes.position.needsUpdate = true;
+        overlayGeo.attributes.color.needsUpdate = true;
+      }
+
+      // =========================================================================
+      // 11. POINTER RAYCASTING, DRAWING & 3D ORBIT/PAN/ZOOM CONTROLS
+      // =========================================================================
+      const raycaster = new THREE.Raycaster();
+      const simMathPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+      const hitVec = new THREE.Vector3();
+
+      const pointer = {
+        inside: false,
+        downButton: -1, // 0 = Left, 1 = Middle, 2 = Right
+        gx: 200,
+        gy: 150,
+        prevGx: 200,
+        prevGy: 150,
+        startGx: 200,
+        startGy: 150,
+        linePreviewActive: false,
+        shapePreviewMode: '',
+        bubblePreviewActive: false,
+        activeTool: 0,
+        activeSecondary: false,
+        clientX: 0,
+        clientY: 0,
+        dragTarget: null
+      };
+
+      function screenToGrid(clientX, clientY) {
+        const rect = renderer.domElement.getBoundingClientRect();
+        if (rect.width < 1 || rect.height < 1) return null;
+        const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
+        const ndcY = -((clientY - rect.top) / rect.height) * 2 + 1;
+        const activeCam = viewMode === '3d' ? cam3D : cam2D;
+        raycaster.setFromCamera({ x: ndcX, y: ndcY }, activeCam);
+        const hit = raycaster.ray.intersectPlane(simMathPlane, hitVec);
+        if (!hit) return null;
+        const gx = Math.max(0, Math.min(GW - 1, Math.floor(hit.x + GW * 0.5)));
+        const gy = Math.max(0, Math.min(GH - 1, Math.floor(GH * 0.5 - hit.y)));
+        return { gx, gy };
+      }
+
+      function applyToolStroke(x0, y0, x1, y1, toolId, isFirstClick, isRightButton) {
+        const dx = x1 - x0;
+        const dy = y1 - y0;
+        const dragAngle = (dx === 0 && dy === 0) ? (Math.PI * 0.5) : Math.atan2(dy, dx);
+
+        // Single-click discrete objects
+        if (toolId === TOOL.PLAYER) {
+          if (isFirstClick) spawnPlayer(x1, y1);
+          return;
+        }
+        if (toolId === TOOL.FIGHTER) {
+          if (isFirstClick) spawnFighter(x1, y1);
+          return;
+        }
+        if (toolId === TOOL.BUBBLE) {
+          if (isFirstClick) createBubbleLoop(x1, y1, 24, 24, 34, false);
+          return;
+        }
+        if (toolId === TOOL.BOX) {
+          if (isFirstClick && boxes.length < 30) boxes.push({ x: x1, y: y1, vx: 0, vy: 0, hp: 100 });
+          return;
+        }
+        if (toolId === TOOL.BALL) {
+          if (isFirstClick && balls.length < 25) balls.push({ x: x1, y: y1, vx: 0, vy: 0, element: 0 });
+          return;
+        }
+        if (toolId === TOOL.WHEEL) {
+          if (isFirstClick && wheels.length < 18) wheels.push({ x: x1, y: y1, angle: 0, omega: 0 });
+          return;
+        }
+        if (toolId === EL.THUNDER) {
+          if (isFirstClick || Math.random() < 0.25) castThunderBolt(x1, y1);
+          return;
+        }
+        if (toolId === EL.LASER) {
+          castLaserBeam(x1, y1, dragAngle, 145);
+          return;
+        }
+        if (toolId === TOOL.AIR) {
+          const sign = isRightButton ? -1 : 1;
+          for (let oy = -12; oy <= 12; oy += 4) {
+            for (let ox = -12; ox <= 12; ox += 4) {
+              if (isAirWallOccluded(x1, y1, x1 + ox, y1 + oy)) continue;
+              const d = Math.sqrt(ox * ox + oy * oy) + 1;
+              addAirImpulse(x1 + ox, y1 + oy, (ox / d) * 2.2 * sign, (oy / d) * 2.2 * sign, 3.2 * sign);
+            }
+          }
+          return;
+        }
+        if (toolId === TOOL.DRAG) {
+          if (isFirstClick) {
+            // Find nearest object or bubble node
+            let best = null, bestD = 320;
+            for (let i = 0; i < fighters.length; i++) {
+              const d2 = (fighters[i].x - x1) ** 2 + (fighters[i].y - y1) ** 2;
+              if (d2 < bestD) { bestD = d2; best = fighters[i]; }
+            }
+            for (let i = 0; i < balls.length; i++) {
+              const d2 = (balls[i].x - x1) ** 2 + (balls[i].y - y1) ** 2;
+              if (d2 < bestD) { bestD = d2; best = balls[i]; }
+            }
+            for (let i = 0; i < boxes.length; i++) {
+              const d2 = (boxes[i].x - x1) ** 2 + (boxes[i].y - y1) ** 2;
+              if (d2 < bestD) { bestD = d2; best = boxes[i]; }
+            }
+            for (let b = 0; b < bubbles.length; b++) {
+              for (let k = 0; k < bubbles[b].nodes.length; k++) {
+                const n = bubbles[b].nodes[k];
+                if (n.pinned) continue;
+                const d2 = (n.x - x1) ** 2 + (n.y - y1) ** 2;
+                if (d2 < bestD) { bestD = d2; best = n; }
+              }
+            }
+            pointer.dragTarget = best;
+          }
+          if (pointer.dragTarget) {
+            pointer.dragTarget.vx = (x1 - pointer.dragTarget.x) * 0.45;
+            pointer.dragTarget.vy = (y1 - pointer.dragTarget.y) * 0.45;
+            pointer.dragTarget.x = x1;
+            pointer.dragTarget.y = y1;
+          } else {
+            // Drag loose particles with wind!
+            addAirImpulse(x1, y1, dx * 0.65, dy * 0.65, 0);
+          }
+          return;
+        }
+
+        // Interpolate line from (x0, y0) to (x1, y1) for continuous gap-free strokes
+        const dist = Math.max(1, Math.ceil(Math.hypot(dx, dy)));
+        const fanMeta = (((dragAngle + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2) * 255) | 0;
+
+        for (let s = 0; s <= dist; s++) {
+          const cx = Math.round(x0 + (dx * s) / dist);
+          const cy = Math.round(y0 + (dy * s) / dist);
+
+          if (toolId === EL.BLOCK) {
+            // Authentic Dan-Ball 4x4 macro-grid aligned BLOCK placement!
+            if (brushRadius <= 1) {
+              const bx0 = (cx >> 2) << 2;
+              const by0 = (cy >> 2) << 2;
+              fillBlockRect(bx0, by0, bx0 + 3, by0 + 3, EL.BLOCK);
+            } else if (brushRadius <= 3) {
+              const bx0 = ((cx - 2) >> 2) << 2;
+              const by0 = ((cy - 2) >> 2) << 2;
+              fillBlockRect(bx0, by0, bx0 + 7, by0 + 7, EL.BLOCK);
+            } else {
+              // Stepped 4x4 macro-grid circular disc (stamps authentic pixel circles like the orange core shell!)
+              const minBx = Math.max(0, ((cx - brushRadius) >> 2) << 2);
+              const maxBx = Math.min(GW - 4, ((cx + brushRadius) >> 2) << 2);
+              const minBy = Math.max(0, ((cy - brushRadius) >> 2) << 2);
+              const maxBy = Math.min(GH - 4, ((cy + brushRadius) >> 2) << 2);
+              const r2 = brushRadius * brushRadius;
+              for (let by = minBy; by <= maxBy; by += 4) {
+                for (let bx = minBx; bx <= maxBx; bx += 4) {
+                  const dxB = (bx + 2) - cx;
+                  const dyB = (by + 2) - cy;
+                  if (dxB * dxB + dyB * dyB <= r2) {
+                    fillBlockRect(bx, by, bx + 3, by + 3, EL.BLOCK);
+                  }
+                }
+              }
+            }
+            continue;
+          }
+
+          if (toolId === TOOL.CLEAR) {
+            const cr = Math.max(2, brushRadius);
+            for (let oy = -cr; oy <= cr; oy++) {
+              for (let ox = -cr; ox <= cr; ox++) {
+                if (ox * ox + oy * oy <= cr * cr) {
+                  const gx = cx + ox, gy = cy + oy;
+                  if (!inBounds(gx, gy)) continue;
+                  const gi = gy * GW + gx;
+                  if (gridType[gi] === EL.BLOCK) {
+                    // Cleanly erase entire 4x4 BLOCK cell without leaving ragged 1px crumbs!
+                    const bx0 = (gx >> 2) << 2;
+                    const by0 = (gy >> 2) << 2;
+                    for (let ky = 0; ky < 4; ky++) {
+                      for (let kx = 0; kx < 4; kx++) {
+                        if (inBounds(bx0 + kx, by0 + ky)) clearCell((by0 + ky) * GW + (bx0 + kx));
+                      }
+                    }
+                  } else {
+                    clearCell(gi);
+                  }
+                }
+              }
+            }
+            // Erase nearby special objects too
+            for (let i = players.length - 1; i >= 0; i--) {
+              if (Math.hypot(players[i].x - cx, (players[i].y - 5) - cy) <= cr + 4) players.splice(i, 1);
+            }
+            for (let i = fighters.length - 1; i >= 0; i--) {
+              if (Math.hypot(fighters[i].x - cx, fighters[i].y - cy) <= cr + 4) fighters.splice(i, 1);
+            }
+            for (let i = boxes.length - 1; i >= 0; i--) {
+              if (Math.hypot(boxes[i].x - cx, boxes[i].y - cy) <= cr + 5) boxes.splice(i, 1);
+            }
+            for (let i = balls.length - 1; i >= 0; i--) {
+              if (Math.hypot(balls[i].x - cx, balls[i].y - cy) <= cr + 5) balls.splice(i, 1);
+            }
+            for (let i = wheels.length - 1; i >= 0; i--) {
+              if (Math.hypot(wheels[i].x - cx, wheels[i].y - cy) <= cr + 7) wheels.splice(i, 1);
+            }
+            for (let i = bubbles.length - 1; i >= 0; i--) {
+              if (bubbles[i].nodes.some(n => Math.hypot(n.x - cx, n.y - cy) <= cr + 2)) bubbles.splice(i, 1);
+            }
+            continue;
+          }
+
+          // Standard Circular Element Brush
+          const r = brushRadius;
+          const r2 = r * r;
+          const isSparse = !EL_IS_SOLID[toolId] && toolId !== EL.MAGMA && !isPaused && r > 1 && r < 20;
+          for (let oy = -r; oy <= r; oy++) {
+            const gy = cy + oy;
+            if (gy < 1 || gy >= GH - 1) continue;
+            for (let ox = -r; ox <= r; ox++) {
+              if (ox * ox + oy * oy > r2) continue;
+              const gx = cx + ox;
+              if (gx < 1 || gx >= GW - 1) continue;
+              if (isSparse && Math.random() < 0.35) continue;
+              const gi = gy * GW + gx;
+              if (gridType[gi] === EL.EMPTY || (EL_IS_SOLID[toolId] && gridType[gi] !== EL.BLOCK)) {
+                const life = (toolId === EL.FIRE) ? (24 + ((Math.random() * 20) | 0)) : 0;
+                const meta = (toolId === EL.FAN) ? fanMeta : 0;
+                setCell(gx, gy, toolId, meta, life, 0, 0);
+              }
+            }
+          }
+        }
+      }
+
+      // Mouse & Touch Event Listeners on Renderer Canvas
+      const domEl = renderer.domElement;
+      domEl.addEventListener('contextmenu', e => e.preventDefault());
+
+      domEl.addEventListener('pointerdown', e => {
+        ensureAudio();
+        domEl.setPointerCapture(e.pointerId);
+        pointer.downButton = e.button;
+        pointer.clientX = e.clientX;
+        pointer.clientY = e.clientY;
+        pointer.dragTarget = null;
+
+        const g = screenToGrid(e.clientX, e.clientY);
+        if (g) {
+          pointer.inside = true;
+          pointer.gx = pointer.prevGx = pointer.startGx = g.gx;
+          pointer.gy = pointer.prevGy = pointer.startGy = g.gy;
+          document.getElementById('hudX').textContent = g.gx;
+          document.getElementById('hudY').textContent = g.gy;
+        }
+
+        // Middle-click (or Shift+Left when zoomed in 2D / in 3D) pans camera smoothly!
+        const wantsOrbit = (viewMode === '3d') && (e.button === 2 || (e.button === 0 && left3DAction === 'orbit' && !e.altKey));
+        const wantsPan3D = (viewMode === '3d') && (e.button === 1 || (e.button === 0 && e.shiftKey && !pointer.linePreviewActive));
+        const wantsPan2D = (viewMode === '2d') && (e.button === 1 || (e.button === 0 && e.shiftKey && zoom2D.goalScale > 1.02 && !lineDrawMode && !e.ctrlKey));
+        if (wantsOrbit || wantsPan3D || wantsPan2D) return;
+
+        if (g) {
+          const useSecondary = (e.button === 2 || e.altKey);
+          const tool = useSecondary ? selectedRight : selectedLeft;
+          pointer.activeTool = tool;
+          pointer.activeSecondary = useSecondary;
+
+          if (tool !== TOOL.AIR && tool !== TOOL.DRAG) {
+            pushUndoSnapshot();
+          }
+
+          if (tool === TOOL.BUBBLE) {
+            pointer.bubblePreviewActive = true;
+            return;
+          }
+          if ((tool < 100 || tool === TOOL.CLEAR) && (shapeDrawMode === 'rect' || shapeDrawMode === 'ring')) {
+            pointer.shapePreviewMode = shapeDrawMode;
+            return;
+          }
+          const useLine = (lineDrawMode || shapeDrawMode === 'line' || e.ctrlKey || e.metaKey) && (tool < 100 || tool === TOOL.CLEAR);
+          if (useLine) {
+            pointer.linePreviewActive = true;
+            return;
+          }
+
+          applyToolStroke(g.gx, g.gy, g.gx, g.gy, tool, true, useSecondary);
+        }
+      });
+
+      domEl.addEventListener('pointermove', e => {
+        const dxScreen = e.clientX - pointer.clientX;
+        const dyScreen = e.clientY - pointer.clientY;
+        pointer.clientX = e.clientX;
+        pointer.clientY = e.clientY;
+
+        if (viewMode === '2d' && pointer.downButton !== -1) {
+          const isPan2D = (pointer.downButton === 1 || (pointer.downButton === 0 && e.shiftKey && zoom2D.goalScale > 1.02 && !pointer.linePreviewActive));
+          if (isPan2D) {
+            const rect = renderer.domElement.getBoundingClientRect();
+            const worldPerPx = (GH / zoom2D.scale) / Math.max(1, rect.height);
+            zoom2D.goalPanX = Math.max(-GW * 0.45, Math.min(GW * 0.45, zoom2D.goalPanX - dxScreen * worldPerPx));
+            zoom2D.goalPanY = Math.max(-GH * 0.45, Math.min(GH * 0.45, zoom2D.goalPanY + dyScreen * worldPerPx));
+            return;
+          }
+        }
+
+        if (viewMode === '3d' && pointer.downButton !== -1) {
+          const isPan = (pointer.downButton === 1 || (pointer.downButton === 0 && e.shiftKey && !pointer.linePreviewActive));
+          const isOrbit = (pointer.downButton === 2 || (pointer.downButton === 0 && left3DAction === 'orbit' && !e.altKey));
+          if (isPan) {
+            orbitState.goalTargetX -= dxScreen * 0.48;
+            orbitState.goalTargetY += dyScreen * 0.48;
+            return;
+          }
+          if (isOrbit) {
+            orbitState.goalYaw   = Math.max(-1.42, Math.min(1.42, orbitState.goalYaw - dxScreen * 0.0072));
+            orbitState.goalPitch = Math.max(-0.98, Math.min(1.18, orbitState.goalPitch + dyScreen * 0.0072));
+            return;
+          }
+        }
+
+        const g = screenToGrid(e.clientX, e.clientY);
+        if (g) {
+          pointer.inside = true;
+          pointer.gx = g.gx;
+          pointer.gy = g.gy;
+          document.getElementById('hudX').textContent = g.gx;
+          document.getElementById('hudY').textContent = g.gy;
+
+          if (pointer.linePreviewActive) {
+            // Hold Shift during straight-line draw to snap to crisp 0° / 45° / 90° angles!
+            if (e.shiftKey) {
+              const adx = g.gx - pointer.startGx;
+              const ady = g.gy - pointer.startGy;
+              if (Math.abs(adx) > Math.abs(ady) * 2) pointer.gy = pointer.startGy;
+              else if (Math.abs(ady) > Math.abs(adx) * 2) pointer.gx = pointer.startGx;
+              else {
+                const m = Math.round((Math.abs(adx) + Math.abs(ady)) * 0.5);
+                pointer.gx = pointer.startGx + (adx >= 0 ? m : -m);
+                pointer.gy = pointer.startGy + (ady >= 0 ? m : -m);
+              }
+            }
+            pointer.prevGx = pointer.gx;
+            pointer.prevGy = pointer.gy;
+            return;
+          }
+          if (pointer.shapePreviewMode || pointer.bubblePreviewActive) {
+            pointer.prevGx = g.gx;
+            pointer.prevGy = g.gy;
+            return;
+          }
+
+          if (pointer.downButton === 0 || (pointer.downButton === 2 && viewMode === '2d')) {
+            const useSecondary = (pointer.downButton === 2 || e.altKey);
+            const tool = useSecondary ? selectedRight : selectedLeft;
+            applyToolStroke(pointer.prevGx, pointer.prevGy, g.gx, g.gy, tool, false, useSecondary);
+          }
+          pointer.prevGx = g.gx;
+          pointer.prevGy = g.gy;
+        }
+      });
+
+      function endPointer() {
+        if (pointer.linePreviewActive) {
+          applyToolStroke(pointer.startGx, pointer.startGy, pointer.gx, pointer.gy, pointer.activeTool, true, pointer.activeSecondary);
+          pointer.linePreviewActive = false;
+        }
+        if (pointer.shapePreviewMode === 'rect') {
+          const xA = Math.min(pointer.startGx, pointer.gx), xB = Math.max(pointer.startGx, pointer.gx);
+          const yA = Math.min(pointer.startGy, pointer.gy), yB = Math.max(pointer.startGy, pointer.gy);
+          applyToolStroke(xA, yA, xB, yA, pointer.activeTool, true, pointer.activeSecondary);
+          applyToolStroke(xB, yA, xB, yB, pointer.activeTool, false, pointer.activeSecondary);
+          applyToolStroke(xB, yB, xA, yB, pointer.activeTool, false, pointer.activeSecondary);
+          applyToolStroke(xA, yB, xA, yA, pointer.activeTool, false, pointer.activeSecondary);
+          pointer.shapePreviewMode = '';
+        } else if (pointer.shapePreviewMode === 'ring') {
+          const rad = Math.max(4, Math.hypot(pointer.gx - pointer.startGx, pointer.gy - pointer.startGy));
+          const steps = Math.max(24, Math.ceil(rad * 3.5));
+          let px = Math.round(pointer.startGx + rad), py = pointer.startGy;
+          for (let k = 1; k <= steps; k++) {
+            const ang = (k / steps) * Math.PI * 2;
+            const nx = Math.max(0, Math.min(GW - 1, Math.round(pointer.startGx + Math.cos(ang) * rad)));
+            const ny = Math.max(0, Math.min(GH - 1, Math.round(pointer.startGy + Math.sin(ang) * rad)));
+            applyToolStroke(px, py, nx, ny, pointer.activeTool, k === 1, pointer.activeSecondary);
+            px = nx; py = ny;
+          }
+          pointer.shapePreviewMode = '';
+        }
+        if (pointer.bubblePreviewActive) {
+          const rx = Math.min(115, Math.max(20, Math.abs(pointer.gx - pointer.startGx) || 24));
+          const ry = Math.min(115, Math.max(20, Math.abs(pointer.gy - pointer.startGy) || 24));
+          const anchoredArch = (pointer.gy >= GH - 16 && ry >= 32);
+          const count = Math.max(32, Math.min(92, Math.round(((rx + ry) * Math.PI) / 4.2)));
+          createBubbleLoop(pointer.startGx, anchoredArch ? Math.min(pointer.startGy, GH - 45) : pointer.startGy, rx, ry, count, anchoredArch);
+          pointer.bubblePreviewActive = false;
+        }
+        pointer.downButton = -1;
+        pointer.dragTarget = null;
+      }
+      domEl.addEventListener('pointerup', endPointer);
+      domEl.addEventListener('pointercancel', () => {
+        pointer.linePreviewActive = false;
+        pointer.shapePreviewMode = '';
+        pointer.bubblePreviewActive = false;
+        pointer.downButton = -1;
+        pointer.dragTarget = null;
+      });
+      domEl.addEventListener('pointerleave', () => { pointer.inside = false; });
+
+      domEl.addEventListener('wheel', e => {
+        e.preventDefault();
+        if (viewMode === '3d') {
+          orbitState.goalDist = Math.max(140, Math.min(900, orbitState.goalDist + e.deltaY * 0.38));
+        } else {
+          // Precision 2D pixel-art zoom toward cursor (1.0x to 4.5x)!
+          const factor = e.deltaY < 0 ? 1.16 : (1 / 1.16);
+          const nextScale = Math.max(1.0, Math.min(4.5, zoom2D.goalScale * factor));
+          if (nextScale <= 1.01) {
+            zoom2D.goalScale = 1.0;
+            zoom2D.goalPanX = 0;
+            zoom2D.goalPanY = 0;
+          } else {
+            const wx = gxToWorld(pointer.gx);
+            const wy = gyToWorld(pointer.gy);
+            const ratio = 1 - (zoom2D.goalScale / nextScale);
+            zoom2D.goalPanX = Math.max(-GW * 0.42, Math.min(GW * 0.42, zoom2D.goalPanX + (wx - zoom2D.goalPanX) * ratio));
+            zoom2D.goalPanY = Math.max(-GH * 0.42, Math.min(GH * 0.42, zoom2D.goalPanY + (wy - zoom2D.goalPanY) * ratio));
+            zoom2D.goalScale = nextScale;
+          }
+          btnResetCam.classList.toggle('hidden', viewMode === '2d' && zoom2D.goalScale <= 1.01);
+        }
+      }, { passive: false });
+
+      // Continuous emission while holding pointer down without moving mouse!
+      function holdDrawTick() {
+        if (pointer.downButton === -1 || !pointer.inside) return;
+        if (pointer.linePreviewActive || pointer.shapePreviewMode || pointer.bubblePreviewActive) return;
+        if (viewMode === '3d' && (pointer.downButton === 2 || pointer.downButton === 1 || left3DAction === 'orbit')) return;
+        const useSecondary = (pointer.downButton === 2);
+        const tool = useSecondary ? selectedRight : selectedLeft;
+        if (tool === TOOL.PLAYER || tool === TOOL.FIGHTER || tool === TOOL.BUBBLE || tool === TOOL.BOX || tool === TOOL.BALL || tool === TOOL.WHEEL || tool === TOOL.DRAG) return;
+        applyToolStroke(pointer.gx, pointer.gy, pointer.gx, pointer.gy, tool, false, useSecondary);
+      }
+
+      // =========================================================================
+      // 12. UI BINDINGS, PALETTE & KEYBOARD SHORTCUTS
+      // =========================================================================
+      const paletteGrid = document.getElementById('paletteGrid');
+      const lblLeftTool = document.getElementById('lblLeftTool');
+      const lblRightTool = document.getElementById('lblRightTool');
+      const lblToolDesc = document.getElementById('lblToolDesc');
+
+      function getItemMeta(id) {
+        return PALETTE_ITEMS.find(it => it.id === id) || PALETTE_ITEMS[0];
+      }
+
+      function refreshPaletteUI() {
+        const leftMeta = getItemMeta(selectedLeft);
+        const rightMeta = getItemMeta(selectedRight);
+        lblLeftTool.textContent = `${leftMeta.label} (${leftMeta.cn})`;
+        lblLeftTool.style.color = leftMeta.hex;
+        lblRightTool.textContent = `${rightMeta.label} (${rightMeta.cn})`;
+        lblToolDesc.textContent = leftMeta.desc;
+
+        const btns = paletteGrid.querySelectorAll('.el-btn');
+        btns.forEach(btn => {
+          const bid = Number(btn.dataset.id);
+          btn.classList.toggle('active-left', bid === selectedLeft);
+          btn.classList.toggle('active-right', bid === selectedRight);
+        });
+      }
+
+      function buildPalette() {
+        paletteGrid.innerHTML = '';
+        PALETTE_ITEMS.forEach(item => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'el-btn';
+          btn.dataset.id = String(item.id);
+          btn.style.setProperty('--el-color', item.hex);
+          btn.title = `${item.label} (${item.cn}): ${item.desc} [左键主选 / 右键副选]`;
+          btn.innerHTML = `
+            <span class="truncate">${item.cn}</span>
+            <span class="swatch-dot"></span>
+          `;
+          btn.addEventListener('click', () => {
+            ensureAudio();
+            selectedLeft = item.id;
+            refreshPaletteUI();
+          });
+          btn.addEventListener('contextmenu', e => {
+            e.preventDefault();
+            selectedRight = item.id;
+            refreshPaletteUI();
+          });
+          paletteGrid.appendChild(btn);
+        });
+        refreshPaletteUI();
+      }
+      buildPalette();
+
+      // Brush Size Buttons
+      document.querySelectorAll('.brush-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          brushRadius = Number(btn.dataset.brush);
+          document.querySelectorAll('.brush-btn').forEach(b => b.classList.toggle('on', b === btn));
+        });
+      });
+
+      // 2D / 3D Mode Switching
+      const btnView2D = document.getElementById('btnView2D');
+      const btnView3D = document.getElementById('btnView3D');
+      const btnResetCam = document.getElementById('btnResetCam');
+      const cam3DTools = document.getElementById('cam3DTools');
+      const viewHint = document.getElementById('viewHint');
+
+      function setViewMode(mode) {
+        viewMode = mode;
+        const is3D = (mode === '3d');
+        group3D.visible = is3D;
+        simPlaneMat.uniforms.uDim2D.value = is3D ? 0.55 : 1.0;
+
+        btnView2D.className = is3D
+          ? 'px-2 py-0.5 text-[11px] font-semibold rounded text-gray-300 hover:text-white transition'
+          : 'px-2 py-0.5 text-[11px] font-semibold rounded bg-emerald-600 text-white transition';
+        btnView3D.className = is3D
+          ? 'px-2 py-0.5 text-[11px] font-semibold rounded bg-emerald-600 text-white transition'
+          : 'px-2 py-0.5 text-[11px] font-semibold rounded text-gray-300 hover:text-white transition';
+
+        btnResetCam.classList.toggle('hidden', !is3D && zoom2D.goalScale <= 1.01);
+        cam3DTools.classList.toggle('hidden', !is3D);
+        cam3DTools.classList.toggle('flex', is3D);
+
+        viewHint.textContent = is3D
+          ? '3D 立体体素视图 · 左键3D射线手绘 · 右键旋转 · Shift+拖动平移 · 滚轮缩放'
+          : '2D 自由手绘 · 左键画笔 / 右键橡皮 · 按住 Ctrl 拖动画直线';
+        handleResize();
+      }
+
+      btnView2D.addEventListener('click', () => setViewMode('2d'));
+      btnView3D.addEventListener('click', () => setViewMode('3d'));
+      btnResetCam.addEventListener('click', () => {
+        orbitState.goalYaw = -0.32;
+        orbitState.goalPitch = 0.44;
+        orbitState.goalDist = 430;
+        orbitState.goalTargetX = 0;
+        orbitState.goalTargetY = -10;
+        zoom2D.goalScale = 1.0;
+        zoom2D.goalPanX = 0;
+        zoom2D.goalPanY = 0;
+        if (viewMode === '2d') btnResetCam.classList.add('hidden');
+      });
+
+      const btn3DDrawMode = document.getElementById('btn3DDrawMode');
+      const btn3DOrbitMode = document.getElementById('btn3DOrbitMode');
+      btn3DDrawMode.addEventListener('click', () => {
+        left3DAction = 'draw';
+        btn3DDrawMode.classList.add('amber-on');
+        btn3DOrbitMode.classList.remove('amber-on');
+      });
+      btn3DOrbitMode.addEventListener('click', () => {
+        left3DAction = 'orbit';
+        btn3DOrbitMode.classList.add('amber-on');
+        btn3DDrawMode.classList.remove('amber-on');
+      });
+
+      // Top Controls
+      const presetSelect = document.getElementById('presetSelect');
+      presetSelect.addEventListener('change', () => loadPreset(presetSelect.value));
+      document.getElementById('btnReloadPreset').addEventListener('click', () => loadPreset(presetSelect.value));
+
+      const btnPlayPause = document.getElementById('btnPlayPause');
+      function togglePause() {
+        isPaused = !isPaused;
+        btnPlayPause.textContent = isPaused ? '已暂停' : '运行中';
+        btnPlayPause.classList.toggle('on', !isPaused);
+      }
+      btnPlayPause.addEventListener('click', togglePause);
+
+      document.getElementById('btnStep').addEventListener('click', () => {
+        if (!isPaused) togglePause();
+        stepOnce = true;
+      });
+
+      const bgLabels = ['背景: 纯黑', '背景: 辉光', '背景: 气压', '背景: 风向线'];
+      const btnBgMode = document.getElementById('btnBgMode');
+      btnBgMode.addEventListener('click', () => {
+        bgMode = (bgMode + 1) % 4;
+        simPlaneMat.uniforms.uBgMode.value = (bgMode === 3 ? 0 : bgMode);
+        btnBgMode.textContent = bgLabels[bgMode];
+      });
+
+      const borderLabels = ['边界: 封闭', '边界: 环绕', '边界: 虚空'];
+      const btnBorderMode = document.getElementById('btnBorderMode');
+      btnBorderMode.addEventListener('click', () => {
+        borderMode = (borderMode + 1) % 3;
+        btnBorderMode.textContent = borderLabels[borderMode];
+      });
+
+      const touchPadOverlay = document.getElementById('touchPadOverlay');
+      const btnTouchPad = document.getElementById('btnTouchPad');
+      btnTouchPad.addEventListener('click', () => {
+        const show = touchPadOverlay.classList.contains('hidden');
+        touchPadOverlay.classList.toggle('hidden', !show);
+        btnTouchPad.classList.toggle('on', show);
+      });
+
+      touchPadOverlay.querySelectorAll('[data-key]').forEach(btn => {
+        const code = btn.dataset.key;
+        btn.addEventListener('pointerdown', e => { e.preventDefault(); keysDown[code] = true; });
+        btn.addEventListener('pointerup', e => { e.preventDefault(); keysDown[code] = false; });
+        btn.addEventListener('pointerleave', () => { keysDown[code] = false; });
+      });
+
+      const btnSound = document.getElementById('btnSound');
+      btnSound.addEventListener('click', () => {
+        soundEnabled = !soundEnabled;
+        if (soundEnabled) ensureAudio();
+        btnSound.textContent = soundEnabled ? '音效: 开' : '音效: 关';
+        btnSound.classList.toggle('on', soundEnabled);
+      });
+
+      const helpModal = document.getElementById('helpModal');
+      document.getElementById('btnHelp').addEventListener('click', () => helpModal.classList.remove('hidden'));
+      document.getElementById('btnCloseHelp').addEventListener('click', () => helpModal.classList.add('hidden'));
+      helpModal.addEventListener('click', e => {
+        if (e.target === helpModal) helpModal.classList.add('hidden');
+      });
+
+      const btnLineDraw = document.getElementById('btnLineDraw');
+      const btnRectDraw = document.getElementById('btnRectDraw');
+      const btnRingDraw = document.getElementById('btnRingDraw');
+
+      function syncShapeButtons() {
+        lineDrawMode = (shapeDrawMode === 'line');
+        btnLineDraw.textContent = lineDrawMode ? '直线: 开' : '直线: 关';
+        btnLineDraw.classList.toggle('amber-on', shapeDrawMode === 'line');
+        btnRectDraw.classList.toggle('amber-on', shapeDrawMode === 'rect');
+        btnRingDraw.classList.toggle('amber-on', shapeDrawMode === 'ring');
+      }
+      btnLineDraw.addEventListener('click', () => {
+        shapeDrawMode = (shapeDrawMode === 'line') ? 'free' : 'line';
+        syncShapeButtons();
+      });
+      btnRectDraw.addEventListener('click', () => {
+        shapeDrawMode = (shapeDrawMode === 'rect') ? 'free' : 'rect';
+        syncShapeButtons();
+      });
+      btnRingDraw.addEventListener('click', () => {
+        shapeDrawMode = (shapeDrawMode === 'ring') ? 'free' : 'ring';
+        syncShapeButtons();
+      });
+
+      const btnSpeed = document.getElementById('btnSpeed');
+      btnSpeed.addEventListener('click', () => {
+        simSpeedMode = simSpeedMode === 1 ? 2 : (simSpeedMode === 2 ? 0 : 1);
+        const label = simSpeedMode === 2 ? '倍速: 2x' : (simSpeedMode === 0 ? '倍速: 0.5x' : '倍速: 1x');
+        btnSpeed.textContent = label;
+        btnSpeed.classList.toggle('on', simSpeedMode !== 1);
+      });
+
+      const btnGridOverlay = document.getElementById('btnGridOverlay');
+      btnGridOverlay.addEventListener('click', () => {
+        showGridOverlay = !showGridOverlay;
+        btnGridOverlay.classList.toggle('on', showGridOverlay);
+      });
+
+      document.getElementById('btnUndo').addEventListener('click', popUndoSnapshot);
+      document.getElementById('btnRedo').addEventListener('click', popRedoSnapshot);
+      document.getElementById('btnSaveCreation').addEventListener('click', saveCreationToLocal);
+      document.getElementById('btnLoadCreation').addEventListener('click', loadCreationFromLocal);
+
+      document.getElementById('btnClearAll').addEventListener('click', () => {
+        pushUndoSnapshot();
+        resetWorld();
+        presetSelect.value = 'empty';
+      });
+
+      // Keyboard Controls (WASD for P1, Arrows for P2, Space Pause, V 2D/3D, Ctrl+Z Undo)
+      window.addEventListener('keydown', e => {
+        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
+        if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') {
+          e.preventDefault();
+          if (e.shiftKey) popRedoSnapshot();
+          else popUndoSnapshot();
+          return;
+        }
+        if ((e.ctrlKey || e.metaKey) && e.code === 'KeyY') {
+          e.preventDefault();
+          popRedoSnapshot();
+          return;
+        }
+        if (e.code === 'KeyG' && !e.ctrlKey && !e.metaKey) {
+          showGridOverlay = !showGridOverlay;
+          btnGridOverlay.classList.toggle('on', showGridOverlay);
+          return;
+        }
+        if (e.code === 'KeyQ' && pointer.inside) {
+          // Eyedropper: pick element under cursor!
+          const picked = gridType[pointer.gy * GW + pointer.gx];
+          if (picked !== EL.EMPTY && PALETTE_ITEMS.some(it => it.id === picked)) {
+            selectedLeft = picked;
+            refreshPaletteUI();
+            showToast('已吸取元素: ' + getItemMeta(picked).cn);
+          }
+          return;
+        }
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+          e.preventDefault();
+        }
+        keysDown[e.code] = true;
+        if (e.code === 'Space') togglePause();
+        else if (e.code === 'KeyF') { if (!isPaused) togglePause(); stepOnce = true; }
+        else if (e.code === 'KeyV') setViewMode(viewMode === '2d' ? '3d' : '2d');
+      });
+
+      window.addEventListener('keyup', e => {
+        keysDown[e.code] = false;
+      });
+
+      // =========================================================================
+      // 13. RESPONSIVE VIEWPORT SIZING & MAIN 60FPS ANIMATION LOOP
+      // =========================================================================
+      let baseHalfW2D = GW * 0.5;
+      let baseHalfH2D = GH * 0.5;
+
+      function applyCam2DZoom() {
+        const hw = baseHalfW2D / zoom2D.scale;
+        const hh = baseHalfH2D / zoom2D.scale;
+        cam2D.left   = zoom2D.panX - hw;
+        cam2D.right  = zoom2D.panX + hw;
+        cam2D.top    = zoom2D.panY + hh;
+        cam2D.bottom = zoom2D.panY - hh;
+        cam2D.updateProjectionMatrix();
+      }
+
+      function handleResize() {
+        const rect = canvasWrap.getBoundingClientRect();
+        const w = Math.max(240, Math.floor(rect.width));
+        const h = Math.max(180, Math.floor(rect.height));
+        renderer.setSize(w, h, false);
+
+        const viewAspect = w / h;
+        const simAspect = GW / GH;
+        if (viewAspect >= simAspect) {
+          baseHalfH2D = GH * 0.5;
+          baseHalfW2D = baseHalfH2D * viewAspect;
+        } else {
+          baseHalfW2D = GW * 0.5;
+          baseHalfH2D = baseHalfW2D / viewAspect;
+        }
+        applyCam2DZoom();
+
+        cam3D.aspect = viewAspect;
+        cam3D.updateProjectionMatrix();
+      }
+      window.addEventListener('resize', handleResize);
+
+      // FPS & DOT HUD Counters
+      let fpsFrames = 0;
+      let slowParity = 0;
+      let fpsLastTime = performance.now();
+      const hudFps = document.getElementById('hudFps');
+      const hudDots = document.getElementById('hudDots');
+      let animId = null;
+
+      function animate(now) {
+        animId = requestAnimationFrame(animate);
+
+        // Smooth Camera Damping (2D Zoom/Pan & 3D Orbit/Pan/Zoom)
+        if (viewMode === '3d') {
+          updateCam3DFromOrbit(false);
+        } else if (Math.abs(zoom2D.scale - zoom2D.goalScale) > 0.001 ||
+                   Math.abs(zoom2D.panX - zoom2D.goalPanX) > 0.05 ||
+                   Math.abs(zoom2D.panY - zoom2D.goalPanY) > 0.05) {
+          zoom2D.scale += (zoom2D.goalScale - zoom2D.scale) * 0.28;
+          zoom2D.panX  += (zoom2D.goalPanX - zoom2D.panX) * 0.28;
+          zoom2D.panY  += (zoom2D.goalPanY - zoom2D.panY) * 0.28;
+          applyCam2DZoom();
+        }
+
+        holdDrawTick();
+
+        if (!isPaused || stepOnce) {
+          let steps = stepOnce ? 1 : (simSpeedMode === 2 ? 2 : 1);
+          if (!stepOnce && simSpeedMode === 0) {
+            slowParity = (slowParity + 1) & 1;
+            steps = slowParity;
+          }
+          for (let s = 0; s < steps; s++) {
+            frameTick++;
+            stepFluidGrid();
+            stepParticles();
+            stepBubbles();
+            stepStickmen();
+            stepRigidObjects();
+          }
+          stepOnce = false;
+        }
+
+        syncVisualBuffers();
+        renderer.render(scene, viewMode === '3d' ? cam3D : cam2D);
+
+        fpsFrames++;
+        if (now - fpsLastTime >= 450) {
+          const fps = Math.round((fpsFrames * 1000) / (now - fpsLastTime));
+          hudFps.textContent = String(fps);
+          hudDots.textContent = String(activeDotCount);
+          fpsFrames = 0;
+          fpsLastTime = now;
+        }
+      }
+
+      window.onload = function () {
+        handleResize();
+        loadPreset('empty');
+        stepParticles();
+        syncVisualBuffers();
+        hudDots.textContent = String(activeDotCount);
+        if (animId) cancelAnimationFrame(animId);
+        animId = requestAnimationFrame(animate);
+      };
+    })();
+  </script>
+</body>
+</html>

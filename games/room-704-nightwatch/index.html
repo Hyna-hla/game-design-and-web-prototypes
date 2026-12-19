@@ -1,0 +1,2768 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>704室守夜人 · 伪人封控生存</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap');
+
+    :root {
+      --bg-deep: #0b0e11;
+      --bg-panel: #13181d;
+      --bg-card: #1a2128;
+      --border-dim: #2a343f;
+      --amber-glow: #d99b26;
+      --emerald-ok: #2ea06b;
+      --crimson-warn: #cc3e3e;
+      --uv-violet: #8b5cf6;
+      --text-main: #dce3ea;
+      --text-muted: #8b98a5;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-deep);
+      color: var(--text-main);
+      font-family: 'Inter', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow-x: hidden;
+      min-height: 100vh;
+    }
+
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    /* Subtle CRT scanline overlay on peephole container */
+    .crt-frame {
+      position: relative;
+      background: radial-gradient(circle at center, #182026 0%, #07090b 100%);
+      border: 1px solid #2b3642;
+      box-shadow: inset 0 0 36px rgba(0, 0, 0, 0.85), 0 8px 24px rgba(0, 0, 0, 0.5);
+    }
+
+    .crt-frame::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: repeating-linear-gradient(
+        0deg,
+        rgba(0, 0, 0, 0.16) 0px,
+        rgba(0, 0, 0, 0.16) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+      border-radius: inherit;
+    }
+
+    .brass-ring {
+      box-shadow:
+        0 0 0 4px #242b33,
+        0 0 0 7px #12161a,
+        inset 0 0 28px rgba(0, 0, 0, 0.9);
+    }
+
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: #0f1317;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #2d3844;
+      border-radius: 3px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: #3e4d5e;
+    }
+
+    .btn-tactile {
+      transition: transform 0.08s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .btn-tactile:active:not(:disabled) {
+      transform: translateY(1px) scale(0.99);
+    }
+    .btn-tactile:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
+    @keyframes pulseAmber {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(217, 155, 38, 0.45); }
+      50% { box-shadow: 0 0 0 6px rgba(217, 155, 38, 0); }
+    }
+    .pulse-cta {
+      animation: pulseAmber 2.1s infinite;
+    }
+
+    @keyframes doorShake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-6px) rotate(-0.4deg); }
+      40% { transform: translateX(6px) rotate(0.4deg); }
+      60% { transform: translateX(-4px); }
+      80% { transform: translateX(4px); }
+    }
+    .shake-hit {
+      animation: doorShake 0.36s ease-in-out;
+    }
+  </style>
+</head>
+<body class="bg-[#0b0e11] text-[#dce3ea] antialiased flex flex-col min-h-screen">
+
+  <!-- TOP STATUS BAR -->
+  <header class="w-full bg-[#11161b] border-b border-[#252f3a] px-3 sm:px-5 py-2.5 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <!-- Title & Phase Badge -->
+      <div class="flex items-center gap-2.5">
+        <div class="w-2.5 h-2.5 rounded-full bg-amber-500 shadow-[0_0_8px_#f59e0b]" id="phaseDot"></div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-sm sm:text-base font-bold tracking-wide text-slate-100">桦林新村 704室 · 守夜台</h1>
+            <span id="dayBadge" class="mono text-xs px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 font-semibold">第 1 夜 · 23:40</span>
+          </div>
+          <p id="subPhaseText" class="text-[11px] text-slate-400 hidden sm:block">白雾封控期 · 距救援转运车抵达还剩 5 夜</p>
+        </div>
+      </div>
+
+      <!-- Survival Gauges -->
+      <div class="flex flex-wrap items-center gap-2 sm:gap-3 text-xs">
+        <!-- Door -->
+        <div class="bg-[#171e25] border border-[#2a3542] rounded-md px-2.5 py-1 flex items-center gap-2" title="防盗门耐久：归零则当夜被破门">
+          <span class="text-slate-400">门锁</span>
+          <div class="w-14 sm:w-20 h-2 bg-slate-800 rounded-full overflow-hidden">
+            <div id="doorBar" class="h-full bg-emerald-500 transition-all duration-300" style="width: 85%"></div>
+          </div>
+          <span id="doorVal" class="mono font-semibold text-emerald-400">85%</span>
+        </div>
+
+        <!-- Power -->
+        <div class="bg-[#171e25] border border-[#2a3542] rounded-md px-2.5 py-1 flex items-center gap-2" title="蓄电池电量：供强光手电、紫外灯与体征仪使用">
+          <span class="text-slate-400">电力</span>
+          <div class="w-14 sm:w-20 h-2 bg-slate-800 rounded-full overflow-hidden">
+            <div id="powerBar" class="h-full bg-sky-400 transition-all duration-300" style="width: 80%"></div>
+          </div>
+          <span id="powerVal" class="mono font-semibold text-sky-300">80%</span>
+        </div>
+
+        <!-- Sanity -->
+        <div class="bg-[#171e25] border border-[#2a3542] rounded-md px-2.5 py-1 flex items-center gap-2" title="精神稳定度：归零将陷入幻觉失控开门">
+          <span class="text-slate-400">理智</span>
+          <div class="w-12 sm:w-16 h-2 bg-slate-800 rounded-full overflow-hidden">
+            <div id="sanityBar" class="h-full bg-indigo-400 transition-all duration-300" style="width: 90%"></div>
+          </div>
+          <span id="sanityVal" class="mono font-semibold text-indigo-300">90</span>
+        </div>
+
+        <!-- Food -->
+        <div class="bg-[#171e25] border border-[#2a3542] rounded-md px-2.5 py-1 flex items-center gap-1.5" title="罐头口粮：每晚每人消耗1份，也可隔门递出打发访客">
+          <span class="text-slate-400">口粮</span>
+          <span id="foodVal" class="mono font-bold text-amber-300">5份</span>
+        </div>
+
+        <!-- Room Occupancy Warning -->
+        <div id="occupancyChip" class="bg-rose-950/50 border border-rose-700/60 text-rose-300 rounded-md px-2.5 py-1 flex items-center gap-1.5 font-medium" title="独处铁律：若只有你1人过夜，凌晨伪人必强行撬门">
+          <span class="w-1.5 h-1.5 rounded-full bg-rose-400 animate-ping"></span>
+          <span id="occupancyVal">屋内 1 人 (独处高危)</span>
+        </div>
+
+        <!-- Audio & Restart Controls -->
+        <div class="flex items-center gap-1.5 ml-auto sm:ml-1">
+          <button id="btnAudioToggle" type="button" class="btn-tactile bg-[#1a222b] hover:bg-[#232e3a] border border-[#2f3c4a] rounded-md px-2.5 py-1 text-xs text-slate-300 flex items-center gap-1" title="切换环境音与合成音效">
+            <span id="audioIcon">🔊</span>
+            <span id="audioLabel" class="hidden md:inline">音效开</span>
+          </button>
+          <button id="btnHelpModal" type="button" class="btn-tactile bg-[#1a222b] hover:bg-[#232e3a] border border-[#2f3c4a] rounded-md px-2.5 py-1 text-xs text-slate-300">
+            守则说明
+          </button>
+          <button id="btnNewRun" type="button" class="btn-tactile bg-[#1a222b] hover:bg-rose-950/60 border border-[#2f3c4a] hover:border-rose-700/60 rounded-md px-2.5 py-1 text-xs text-slate-300">
+            重开
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE -->
+  <main id="mainStage" class="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+    <!-- LEFT / CENTER COLUMN: PEEPHOLE OR DAYTIME SHELTER VIEW (7 cols) -->
+    <section class="lg:col-span-7 flex flex-col gap-3">
+
+      <!-- PEEPHOLE STAGE CARD -->
+      <div id="doorViewportCard" class="crt-frame rounded-xl p-3 sm:p-4 flex flex-col gap-3">
+        <!-- Viewport Top Meta Row -->
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs border-b border-[#242e38] pb-2">
+          <div class="flex items-center gap-2">
+            <span class="mono text-[11px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700" id="camModeLabel">光学模式：猫眼自然光</span>
+            <span id="visitorCounterBadge" class="mono text-[11px] text-amber-400">今夜待检：第 1 / 2 位</span>
+          </div>
+          <div class="flex items-center gap-3 mono text-[11px] text-slate-400">
+            <span id="hallwayTempHint">楼道室温 4.2°C</span>
+            <span id="clockReadout">23:42:10</span>
+          </div>
+        </div>
+
+        <!-- Canvas + Side Bio Monitor Wrapper -->
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
+          <!-- Main Peephole Canvas -->
+          <div class="sm:col-span-8 flex flex-col items-center justify-center relative">
+            <div id="peepholeContainer" class="w-full max-w-[360px] aspect-square rounded-full brass-ring overflow-hidden relative cursor-crosshair bg-[#07090c]">
+              <canvas id="peepholeCanvas" width="400" height="400" class="w-full h-full block"></canvas>
+            </div>
+            <p id="canvasHintText" class="text-[11px] text-slate-400 mt-2 text-center">
+              移动鼠标或手指可在猫眼内挪动光束 · 照射双眼测缩光反射，扫过颈侧查紫外接缝
+            </p>
+          </div>
+
+          <!-- Right Bio-Scanner & Quick Clues Readout -->
+          <div class="sm:col-span-4 flex flex-col gap-2.5 w-full">
+            <!-- Visitor Nameplate -->
+            <div class="bg-[#12171d] border border-[#26313d] rounded-lg p-2.5">
+              <div class="text-[11px] text-slate-400">门外自称</div>
+              <div id="visitorClaimName" class="text-sm font-bold text-slate-100 mt-0.5">楼道寂静无声</div>
+              <div id="visitorClaimApt" class="text-xs text-amber-400/90 mt-0.5">等待脚步声靠近...</div>
+            </div>
+
+            <!-- Infrared & Pulse Monitor -->
+            <div class="bg-[#0e1318] border border-[#26313d] rounded-lg p-2.5 flex flex-col gap-1.5">
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="text-slate-400 font-medium">隔门体征仪</span>
+                <span id="bioStatusTag" class="mono text-[10px] px-1.5 py-0.2 rounded bg-slate-800 text-slate-400">未采样</span>
+              </div>
+              <div class="grid grid-cols-2 gap-1.5 my-0.5">
+                <div class="bg-[#141b22] rounded p-1.5 border border-[#202a34]">
+                  <div class="text-[10px] text-slate-400">红外体温</div>
+                  <div id="tempReadout" class="mono text-sm font-bold text-slate-300">--.- °C</div>
+                </div>
+                <div class="bg-[#141b22] rounded p-1.5 border border-[#202a34]">
+                  <div class="text-[10px] text-slate-400">隔门脉搏</div>
+                  <div id="pulseReadout" class="mono text-sm font-bold text-slate-300">--- bpm</div>
+                </div>
+              </div>
+              <div class="w-full h-12 bg-[#080c0f] rounded border border-[#1d2730] overflow-hidden">
+                <canvas id="ecgCanvas" width="200" height="48" class="w-full h-full block"></canvas>
+              </div>
+            </div>
+
+            <!-- Auto-Logged Evidence Checklist -->
+            <div class="bg-[#12171d] border border-[#26313d] rounded-lg p-2.5">
+              <div class="text-[11px] text-slate-400 mb-1.5 flex items-center justify-between">
+                <span>当面取证记录</span>
+                <span id="evidenceCountBadge" class="mono text-[10px] text-slate-500">0/4</span>
+              </div>
+              <ul id="evidenceList" class="space-y-1 text-xs text-slate-300">
+                <li class="text-slate-500 text-[11px]">尚未贴近猫眼取证</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <!-- NIGHT INSPECTION TOOLBAR (Hidden during Daytime) -->
+        <div id="nightToolbar" class="flex flex-col gap-2.5 pt-2 border-t border-[#242e38]">
+          <!-- Waiting for Knock CTA -->
+          <div id="knockArrivalBox" class="flex flex-col sm:flex-row items-center justify-between gap-2.5 bg-amber-950/25 border border-amber-600/40 rounded-lg p-3">
+            <div class="text-xs text-amber-100/90 leading-relaxed" id="preKnockDesc">
+              23:42，楼道七楼的声控灯忽然亮了。铁扶手传来缓慢的上楼脚步声，停在了 704 门垫外。
+            </div>
+            <button id="btnAnswerKnock" type="button" class="btn-tactile pulse-cta shrink-0 w-full sm:w-auto bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs px-4 py-2.5 rounded-lg">
+              贴近猫眼迎客
+            </button>
+          </div>
+
+          <!-- Active Inspection Tools -->
+          <div id="activeToolsBox" class="hidden flex-col gap-2.5">
+            <!-- Row 1: Optical & Forensic Tools -->
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+              <button id="btnLightNatural" type="button" class="btn-tactile bg-amber-500/20 border border-amber-500/60 text-amber-200 rounded-lg py-2 px-2 text-xs font-medium flex flex-col items-center">
+                <span>猫眼自然光</span>
+                <span class="mono text-[10px] opacity-75">0% 电力 [1]</span>
+              </button>
+              <button id="btnLightFlash" type="button" class="btn-tactile bg-[#1a222b] hover:bg-[#232e3a] border border-[#2f3c4a] text-slate-200 rounded-lg py-2 px-2 text-xs font-medium flex flex-col items-center">
+                <span>强光手电测瞳</span>
+                <span class="mono text-[10px] text-sky-300">-3% 电力 [2]</span>
+              </button>
+              <button id="btnLightUV" type="button" class="btn-tactile bg-[#1a222b] hover:bg-[#232e3a] border border-[#2f3c4a] text-slate-200 rounded-lg py-2 px-2 text-xs font-medium flex flex-col items-center">
+                <span>365nm 紫外灯</span>
+                <span class="mono text-[10px] text-violet-300">-4% 电力 [3]</span>
+              </button>
+              <button id="btnCheckTeeth" type="button" class="btn-tactile bg-[#1a222b] hover:bg-[#232e3a] border border-[#2f3c4a] text-slate-200 rounded-lg py-2 px-2 text-xs font-medium flex flex-col items-center">
+                <span>令其张嘴查齿</span>
+                <span class="mono text-[10px] text-slate-400">免费观察 [4]</span>
+              </button>
+              <button id="btnScanBio" type="button" class="btn-tactile col-span-2 sm:col-span-1 bg-[#1a222b] hover:bg-[#232e3a] border border-[#2f3c4a] text-slate-200 rounded-lg py-2 px-2 text-xs font-medium flex flex-col items-center">
+                <span>测体温与脉搏</span>
+                <span class="mono text-[10px] text-emerald-300">-4% 电力 [5]</span>
+              </button>
+            </div>
+
+            <!-- Row 2: Interrogation & Slot ID Check -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+              <button id="btnCheckIDCard" type="button" class="btn-tactile bg-[#18222c] hover:bg-[#21303f] border border-sky-800/60 text-sky-200 rounded-lg py-2 px-2.5 text-xs font-medium">
+                递物口查出入证
+              </button>
+              <button id="btnAskHome" type="button" class="btn-tactile bg-[#1a222b] hover:bg-[#232e3a] border border-[#2f3c4a] text-slate-200 rounded-lg py-2 px-2.5 text-xs">
+                盘问住户家常
+              </button>
+              <button id="btnAskStairs" type="button" class="btn-tactile bg-[#1a222b] hover:bg-[#232e3a] border border-[#2f3c4a] text-slate-200 rounded-lg py-2 px-2.5 text-xs">
+                盘问楼道动向
+              </button>
+              <button id="btnAskReason" type="button" class="btn-tactile bg-[#1a222b] hover:bg-[#232e3a] border border-[#2f3c4a] text-slate-200 rounded-lg py-2 px-2.5 text-xs">
+                追问敲门来意
+              </button>
+            </div>
+
+            <!-- Row 3: Final Verdict Actions -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+              <button id="btnAllowIn" type="button" class="btn-tactile bg-emerald-700 hover:bg-emerald-600 text-white font-bold rounded-lg py-2.5 px-3 text-xs flex items-center justify-center gap-1.5 shadow">
+                <span>拉栓开门 · 收留入屋</span>
+              </button>
+              <button id="btnGiveFoodLeave" type="button" class="btn-tactile bg-amber-700/80 hover:bg-amber-600 text-amber-50 font-semibold rounded-lg py-2.5 px-3 text-xs flex items-center justify-center gap-1.5">
+                <span>递1份口粮 · 稳妥劝离</span>
+              </button>
+              <button id="btnRejectDoor" type="button" class="btn-tactile bg-rose-800 hover:bg-rose-700 text-rose-50 font-bold rounded-lg py-2.5 px-3 text-xs flex items-center justify-center gap-1.5 shadow">
+                <span>反锁铁栓 · 严词拒止</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- DAYTIME SHELTER MANAGEMENT PANEL (Shown during Daytime) -->
+        <div id="daytimePanel" class="hidden flex-col gap-3 pt-2 border-t border-[#242e38]">
+          <div class="flex flex-wrap items-center justify-between gap-2 bg-sky-950/30 border border-sky-800/40 rounded-lg px-3 py-2">
+            <div>
+              <div class="text-xs font-bold text-sky-200">白昼封控整备期 · 窗外白雾未散</div>
+              <div class="text-[11px] text-slate-400">入夜前分配行动点修门、发电或复检留宿者</div>
+            </div>
+            <div class="mono text-xs px-2.5 py-1 rounded bg-sky-500/20 border border-sky-400/40 text-sky-200 font-bold">
+              剩余行动点：<span id="apVal">3</span> AP
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <button id="btnActRepair" type="button" class="btn-tactile bg-[#182028] hover:bg-[#212c37] border border-[#2d3b49] rounded-lg p-2.5 text-left flex flex-col justify-between">
+              <span class="text-xs font-bold text-emerald-300">加固门栓焊点</span>
+              <span class="text-[11px] text-slate-400 mt-1">门锁耐久 +24% (消耗 1 AP)</span>
+            </button>
+            <button id="btnActCharge" type="button" class="btn-tactile bg-[#182028] hover:bg-[#212c37] border border-[#2d3b49] rounded-lg p-2.5 text-left flex flex-col justify-between">
+              <span class="text-xs font-bold text-sky-300">手摇磁电充电</span>
+              <span class="text-[11px] text-slate-400 mt-1">蓄电电力 +28% (消耗 1 AP)</span>
+            </button>
+            <button id="btnActScavenge" type="button" class="btn-tactile bg-[#182028] hover:bg-[#212c37] border border-[#2d3b49] rounded-lg p-2.5 text-left flex flex-col justify-between">
+              <span class="text-xs font-bold text-amber-300">翻找七楼水表间</span>
+              <span class="text-[11px] text-slate-400 mt-1">搜寻口粮与余电 (1 AP, 理智-5)</span>
+            </button>
+            <button id="btnActRest" type="button" class="btn-tactile bg-[#182028] hover:bg-[#212c37] border border-[#2d3b49] rounded-lg p-2.5 text-left flex flex-col justify-between">
+              <span class="text-xs font-bold text-indigo-300">煮热汤平复神经</span>
+              <span class="text-[11px] text-slate-400 mt-1">理智 +22 (消耗 1 AP, 1份口粮)</span>
+            </button>
+          </div>
+
+          <button id="btnEnterNight" type="button" class="btn-tactile pulse-cta w-full bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs py-2.5 px-4 rounded-lg mt-1">
+            拉上防盗链 · 进入今夜值守
+          </button>
+        </div>
+      </div>
+
+      <!-- DIALOGUE & EVENT LOG CONSOLE -->
+      <div class="bg-[#12171d] border border-[#252f3a] rounded-xl p-3.5 flex flex-col gap-2">
+        <div class="flex items-center justify-between border-b border-[#202933] pb-1.5">
+          <span class="text-xs font-bold text-slate-300 tracking-wide">门缝对话与守夜记录</span>
+          <span id="latestHintChip" class="text-[11px] text-slate-400">快捷键：数字 1-5 切换取证工具</span>
+        </div>
+        <div id="logContainer" class="custom-scroll h-44 sm:h-48 overflow-y-auto space-y-2 pr-1 text-xs leading-relaxed">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+
+    </section>
+
+    <!-- RIGHT COLUMN: DOSSIER TABS (ID CARD / REGISTRY / RADIO RULES / ROOMMATES) (5 cols) -->
+    <aside class="lg:col-span-5 bg-[#12171d] border border-[#252f3a] rounded-xl flex flex-col overflow-hidden">
+      <!-- Tab Navigation -->
+      <div class="grid grid-cols-4 bg-[#0e1217] border-b border-[#252f3a] text-xs font-medium">
+        <button id="tabBtnCard" type="button" data-tab="card" class="tab-btn py-2.5 px-2 border-b-2 border-amber-500 text-amber-300 bg-[#151c24]">
+          递物口证件
+        </button>
+        <button id="tabBtnRegistry" type="button" data-tab="registry" class="tab-btn py-2.5 px-2 border-b-2 border-transparent text-slate-400 hover:text-slate-200">
+          7号楼底档
+        </button>
+        <button id="tabBtnRules" type="button" data-tab="rules" class="tab-btn py-2.5 px-2 border-b-2 border-transparent text-slate-400 hover:text-slate-200">
+          FM94.8守则
+        </button>
+        <button id="tabBtnRoom" type="button" data-tab="room" class="tab-btn py-2.5 px-2 border-b-2 border-transparent text-slate-400 hover:text-slate-200 relative">
+          屋内留宿
+          <span id="roomCountDot" class="ml-0.5 mono text-[10px] px-1 rounded bg-slate-700 text-slate-200">0</span>
+        </button>
+      </div>
+
+      <!-- Tab Content Container -->
+      <div class="p-3.5 custom-scroll overflow-y-auto max-h-[560px] min-h-[420px] flex-1">
+
+        <!-- TAB 1: SLOT ID CARD -->
+        <div id="tabPanel_card" class="tab-panel space-y-3">
+          <div id="emptyCardState" class="border border-dashed border-[#2c3846] rounded-lg p-6 text-center text-xs text-slate-400 space-y-2">
+            <div class="text-slate-300 font-semibold">防盗门下方递物口空置</div>
+            <p>当门外有访客时，点击左侧【递物口查出入证】，让对方把证件从铁皮槽塞进来核对。</p>
+          </div>
+
+          <div id="idCardView" class="hidden space-y-3">
+            <!-- Physical Resident Pass Card -->
+            <div class="bg-[#e7e2d5] text-slate-900 rounded-lg p-3.5 border-2 border-[#aba28e] shadow-inner relative">
+              <div class="flex items-center justify-between border-b border-slate-400/60 pb-2 mb-2.5">
+                <div>
+                  <div class="text-[10px] tracking-widest text-slate-600 font-semibold">桦林新村封控期临时出入证</div>
+                  <div class="text-sm font-bold text-slate-900">7号楼居民核验卡</div>
+                </div>
+                <div id="cardStampBox" class="border-2 border-red-700/80 text-red-800 px-2 py-0.5 rounded text-[11px] font-bold rotate-[-4deg] mono">
+                  桦社防[07]
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-y-2 gap-x-3 text-xs">
+                <div>
+                  <span class="text-slate-500 text-[11px]">持证姓名：</span>
+                  <span id="cardName" class="font-bold text-slate-900">--</span>
+                </div>
+                <div>
+                  <span class="text-slate-500 text-[11px]">登记房号：</span>
+                  <span id="cardApt" class="font-bold mono text-slate-900">--</span>
+                </div>
+                <div>
+                  <span class="text-slate-500 text-[11px]">出入编号：</span>
+                  <span id="cardSerial" class="mono text-slate-800">--</span>
+                </div>
+                <div>
+                  <span class="text-slate-500 text-[11px]">发证日期：</span>
+                  <span id="cardDate" class="mono text-slate-800">--</span>
+                </div>
+                <div class="col-span-2 pt-1 border-t border-slate-400/40">
+                  <span class="text-slate-500 text-[11px]">登记体貌：</span>
+                  <span id="cardTrait" class="text-slate-800 font-medium">--</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="bg-[#171f27] border border-[#2a3644] rounded-lg p-3 text-xs space-y-1.5 text-slate-300">
+              <div class="font-semibold text-amber-300">核验提示</div>
+              <p class="text-[11px] text-slate-400 leading-relaxed">
+                请切换至【7号楼底档】比对持证人的房号、出入编号、体貌细节（如黑痣位置、眼镜、助听器）及红色防伪钢印。本楼正规钢印统一为 <span class="mono text-amber-200">桦社防[07]</span>。
+              </p>
+              <button id="btnJumpRegistry" type="button" class="btn-tactile mt-1 w-full bg-[#222e3a] hover:bg-[#2b3a49] border border-[#384a5d] rounded py-1.5 text-xs text-sky-300 font-medium">
+                翻开《7号楼底档》交叉比对 →
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: BUILDING 7 REGISTRY -->
+        <div id="tabPanel_registry" class="tab-panel hidden space-y-2.5">
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <div class="text-xs text-slate-300 font-semibold">物业留存《7号楼常住户与执勤底档》</div>
+            <input id="registrySearchInput" type="text" placeholder="搜房号/姓名..." class="bg-[#0b0f13] border border-[#2a3542] rounded px-2 py-1 text-xs text-slate-200 w-28 focus:outline-none focus:border-amber-500" />
+          </div>
+          <div id="registryList" class="space-y-2 text-xs">
+            <!-- Rendered by JS -->
+          </div>
+        </div>
+
+        <!-- TAB 3: FM 94.8 EMERGENCY BROADCAST RULES -->
+        <div id="tabPanel_rules" class="tab-panel hidden space-y-3">
+          <div class="bg-amber-950/25 border border-amber-700/40 rounded-lg p-3 text-xs space-y-1">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-amber-300">FM 94.8 市防指短波频段</span>
+              <span class="mono text-[10px] text-amber-400/80">每日破晓更新</span>
+            </div>
+            <p class="text-[11px] text-slate-300 leading-relaxed">
+              重要生存铁律：切勿独自一人在屋内过夜。落单住户的防盗门会在凌晨三点遭到集中破拆；留宿至少一名真实人类同伴可轮流顶门，并在白昼获得额外帮手。
+            </p>
+          </div>
+
+          <div id="rulesListContainer" class="space-y-2 text-xs">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
+        <!-- TAB 4: ROOM 704 COMPANIONS -->
+        <div id="tabPanel_room" class="tab-panel hidden space-y-3">
+          <div class="bg-[#171f27] border border-[#283442] rounded-lg p-3 text-xs space-y-1">
+            <div class="font-semibold text-slate-200">704室当前留宿人员</div>
+            <p class="text-[11px] text-slate-400 leading-relaxed">
+              每名留宿者每晚消耗 1 份口粮。若怀疑已放进屋的人有问题，可在白昼整备期消耗 1 AP 做深度复检或持防暴叉将其驱逐出屋。
+            </p>
+          </div>
+
+          <div id="roommatesContainer" class="space-y-2.5 text-xs">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Bottom Run Record Footer -->
+      <div class="bg-[#0e1217] border-t border-[#222b35] px-3.5 py-2 flex items-center justify-between text-[11px] text-slate-400">
+        <span>历史最佳守夜：<strong id="bestRecordText" class="text-slate-200 mono">暂无通关记录</strong></span>
+        <span id="mimicAlertFooter" class="text-slate-500">门锁插销已落位</span>
+      </div>
+    </aside>
+  </main>
+
+  <!-- HELP / SURVIVAL MANUAL MODAL -->
+  <div id="helpModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4">
+    <div class="bg-[#141a21] border border-[#313f4e] rounded-xl max-w-lg w-full p-5 space-y-3.5 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-[#25303c] pb-2.5">
+        <h2 class="text-base font-bold text-amber-300">《704室守夜人》封控生存手册</h2>
+        <button id="btnCloseHelp" type="button" class="text-slate-400 hover:text-white text-sm px-2 py-0.5 rounded bg-slate-800">关闭</button>
+      </div>
+      <div class="space-y-2.5 text-xs text-slate-300 leading-relaxed">
+        <p><strong class="text-slate-100">1. 独处必被撬门：</strong>如果入夜后 704 室只有你一个人，凌晨巡猎的伪人会合力猛砸防盗门（扣除大量门锁耐久）。你必须甄别并收留真正的邻居结伴守夜。</p>
+        <p><strong class="text-slate-100">2. 引狼入室的代价：</strong>一旦误把伪人放进屋里过夜，凌晨它会袭击屋内的活人同伴，或在你落单时直接锁喉。若察觉放错了人，务必在白昼整备期【深度复检】并【驱逐】。</p>
+        <p><strong class="text-slate-100">3. 六维交叉取证：</strong>移动鼠标或手指用<strong>强光手电</strong>照双眼测瞳孔收缩，用<strong>365nm紫外灯</strong>扫颈侧查荧光皮缝，配合<strong>令其张嘴查齿</strong>、<strong>隔门体征仪</strong>（体温与脉搏波形）、<strong>出入证钢印</strong>与<strong>家常盘问</strong>综合判断。哪怕只有一项铁证异常，也绝不能开门。</p>
+        <p><strong class="text-slate-100">4. 口粮与电力周转：</strong>遇到拿不准或暴躁的敲门者，可花 1 份口粮从递物口稳妥劝离，免遭砸门；白昼合理分配 AP 修门、手摇发电与搜寻物资，撑过第 5 夜黎明即可登车撤离。</p>
+      </div>
+      <div class="pt-1 flex justify-end">
+        <button id="btnConfirmHelp" type="button" class="btn-tactile bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs px-4 py-2 rounded-lg">
+          明白，继续值守
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ENDING / GAME OVER MODAL -->
+  <div id="endingModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/85 p-4">
+    <div class="bg-[#131920] border border-[#354454] rounded-xl max-w-md w-full p-5 space-y-4 shadow-2xl">
+      <div class="space-y-1 border-b border-[#25303c] pb-3">
+        <div id="endingBadge" class="mono text-[11px] inline-block px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">结局档案</div>
+        <h2 id="endingTitle" class="text-lg font-bold text-slate-100 pt-1">--</h2>
+      </div>
+      <p id="endingBody" class="text-xs text-slate-300 leading-relaxed whitespace-pre-line"></p>
+      <div id="endingStatsBox" class="bg-[#0d1217] border border-[#232e3a] rounded-lg p-3 grid grid-cols-2 gap-2 text-xs mono text-slate-300">
+      </div>
+      <button id="btnRestartFromEnding" type="button" class="btn-tactile w-full bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs py-2.5 rounded-lg">
+        重新生成新一轮封控档案
+      </button>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. SYNTHESIZED WEB AUDIO ENGINE (Zero external audio files)
+    // =========================================================================
+    const SoundFX = (function () {
+      let ctx = null;
+      let muted = false;
+      let humOsc = null;
+      let humGain = null;
+
+      function ensureCtx() {
+        if (muted) return null;
+        if (!ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) {
+            ctx = new AudioCtx();
+          }
+        }
+        if (ctx && ctx.state === 'suspended') {
+          ctx.resume().catch(function () {});
+        }
+        return ctx;
+      }
+
+      function startAmbientHum() {
+        const c = ensureCtx();
+        if (!c || humOsc) return;
+        try {
+          humOsc = c.createOscillator();
+          humGain = c.createGain();
+          humOsc.type = 'sine';
+          humOsc.frequency.value = 55;
+          humGain.gain.value = 0.015;
+          humOsc.connect(humGain);
+          humGain.connect(c.destination);
+          humOsc.start();
+        } catch (e) {}
+      }
+
+      function stopAmbientHum() {
+        if (humOsc) {
+          try { humOsc.stop(); humOsc.disconnect(); } catch (e) {}
+          humOsc = null;
+          humGain = null;
+        }
+      }
+
+      function playKnock(heavy) {
+        const c = ensureCtx();
+        if (!c) return;
+        startAmbientHum();
+        const count = heavy ? 4 : 3;
+        const gap = heavy ? 0.19 : 0.28;
+        for (let i = 0; i < count; i++) {
+          const t = c.currentTime + i * gap;
+          const osc = c.createOscillator();
+          const gain = c.createGain();
+          osc.type = heavy ? 'sawtooth' : 'triangle';
+          osc.frequency.setValueAtTime(heavy ? 115 : 145, t);
+          osc.frequency.exponentialRampToValueAtTime(38, t + 0.11);
+          gain.gain.setValueAtTime(heavy ? 0.34 : 0.22, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
+          osc.connect(gain);
+          gain.connect(c.destination);
+          osc.start(t);
+          osc.stop(t + 0.14);
+        }
+      }
+
+      function playSwitch(pitch) {
+        const c = ensureCtx();
+        if (!c) return;
+        const t = c.currentTime;
+        const osc = c.createOscillator();
+        const gain = c.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(pitch || 520, t);
+        osc.frequency.exponentialRampToValueAtTime((pitch || 520) * 0.6, t + 0.045);
+        gain.gain.setValueAtTime(0.06, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+        osc.connect(gain);
+        gain.connect(c.destination);
+        osc.start(t);
+        osc.stop(t + 0.055);
+      }
+
+      function playBolt(open) {
+        const c = ensureCtx();
+        if (!c) return;
+        const t = c.currentTime;
+        const osc = c.createOscillator();
+        const gain = c.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(open ? 160 : 240, t);
+        osc.frequency.linearRampToValueAtTime(open ? 290 : 95, t + 0.16);
+        gain.gain.setValueAtTime(0.18, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.19);
+        osc.connect(gain);
+        gain.connect(c.destination);
+        osc.start(t);
+        osc.stop(t + 0.2);
+      }
+
+      function playScanBeep(alertMode) {
+        const c = ensureCtx();
+        if (!c) return;
+        const t = c.currentTime;
+        const osc = c.createOscillator();
+        const gain = c.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(alertMode ? 330 : 880, t);
+        if (alertMode) {
+          osc.frequency.setValueAtTime(260, t + 0.12);
+        }
+        gain.gain.setValueAtTime(0.09, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+        osc.connect(gain);
+        gain.connect(c.destination);
+        osc.start(t);
+        osc.stop(t + 0.25);
+      }
+
+      function playEerieSting() {
+        const c = ensureCtx();
+        if (!c) return;
+        const t = c.currentTime;
+        const freqs = [196, 207.65, 293.66];
+        freqs.forEach(function (f) {
+          const osc = c.createOscillator();
+          const gain = c.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(f, t);
+          osc.frequency.linearRampToValueAtTime(f * 0.96, t + 0.75);
+          gain.gain.setValueAtTime(0.045, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.78);
+          osc.connect(gain);
+          gain.connect(c.destination);
+          osc.start(t);
+          osc.stop(t + 0.8);
+        });
+      }
+
+      function toggleMute() {
+        muted = !muted;
+        if (muted) {
+          stopAmbientHum();
+        } else {
+          ensureCtx();
+          startAmbientHum();
+          playSwitch(660);
+        }
+        return muted;
+      }
+
+      return {
+        playKnock: playKnock,
+        playSwitch: playSwitch,
+        playBolt: playBolt,
+        playScanBeep: playScanBeep,
+        playEerieSting: playEerieSting,
+        toggleMute: toggleMute,
+        isMuted: function () { return muted; }
+      };
+    })();
+
+    // =========================================================================
+    // 2. BUILDING 7 RESIDENT REGISTRY & CHARACTER TEMPLATES
+    // =========================================================================
+    const RESIDENTS_DB = [
+      {
+        id: 'chen_301',
+        name: '陈建国',
+        apt: '301室',
+        serial: 'HL-07-3019',
+        role: '退休电工',
+        perkText: '手摇充电额外 +12% 电力',
+        perkType: 'charge',
+        traitDesc: '左耳戴米色助听器，寸头灰发，穿深蓝工装棉袄',
+        householdNote: '独居老人，家里常备数字万用表，三楼声控灯坏了都是他修的。',
+        skin: '#c9a68a',
+        coat: '#23394d',
+        hair: '#8a9199',
+        hairStyle: 'buzz',
+        glasses: false,
+        mole: null,
+        hearingAid: 'left',
+        trueHomeAns: '我一个人住 301，老伴前年走了。抽屉里还有块黄壳万用表，上礼拜三楼声控灯还是我换的电容。',
+        fakeHomeAns: '我跟老伴两个人住 301，我右耳朵这助听器刚换电池，楼道灯一直挺亮的。',
+        trueStairsAns: '三楼水表箱那扇铁门刚才被人撬开了，我没敢开自家灯，顺着墙根摸上七楼找你搭个伴。',
+        fakeStairsAns: '底下几层安静得很，我就沿着楼梯正中间一步步走上来的，连风声都没有。',
+        trueReasonAns: '我屋里暖气片冰凉，一个人顶不住门。你要是信得过我，白昼屋里蓄电池归我给你摇。',
+        fakeReasonAns: '街道通知今晚各户合并住宿，你把防盗链摘了就行，不用看别的。'
+      },
+      {
+        id: 'lin_402',
+        name: '林秀芳',
+        apt: '402室',
+        serial: 'HL-07-4024',
+        role: '社区护士',
+        perkText: '煮热汤休整额外 +10 理智',
+        perkType: 'sanity',
+        traitDesc: '右眉尾有一颗明显黑痣，扎低马尾，穿浅灰羽绒服',
+        householdNote: '卫生站护士，女儿在城北住校未归，封控期一人在家，备有碘伏纱布。',
+        skin: '#dfc1a7',
+        coat: '#6c7782',
+        hair: '#23262b',
+        hairStyle: 'bun',
+        glasses: false,
+        mole: 'rightBrow',
+        hearingAid: null,
+        trueHomeAns: '我家 402，闺女在城北读高中住校没回来。茶几上还摆着社区卫生站领回来的两瓶碘伏。',
+        fakeHomeAns: '我家 402，闺女今晚刚睡下，我出来替她借两片退烧药。',
+        trueStairsAns: '四楼缓步台有股铁锈混着烂泥的腥气，我听见对门 401 有人拿指甲刮门板，抓了证件就往楼上跑。',
+        fakeStairsAns: '四楼挺干净的，我刚才还在缓步台歇了会儿，顺便整理了下头发。',
+        trueReasonAns: '我在卫生站见过发热病人，外头那些东西体温不对劲。让我进去，我能帮你盯夜班。',
+        fakeReasonAns: '我是下来巡诊查体温的，你把门敞开，我贴近点给你测一下额温。'
+      },
+      {
+        id: 'zhou_502',
+        name: '周小雨',
+        apt: '502室',
+        serial: 'HL-07-5028',
+        role: '美院学生',
+        perkText: '搜寻水表间额外多找 1 份口粮',
+        perkType: 'scavenge',
+        traitDesc: '齐耳短发，戴圆框细边眼镜，围暗红格纹围巾',
+        householdNote: '租户学生，养了一只叫“煤球”的全黑短毛猫，门口铺黄色笑脸地垫。',
+        skin: '#e5cab3',
+        coat: '#4a2c31',
+        hair: '#1e2024',
+        hairStyle: 'bob',
+        glasses: 'round',
+        mole: null,
+        hearingAid: null,
+        trueHomeAns: '我租 502，门口放着黄笑脸脚垫。我家黑猫“煤球”刚才对着猫眼炸毛哈气，我把它揣大衣兜里带出来了。',
+        fakeHomeAns: '我住 502，家里养了只白猫叫汤圆，门口铺的是灰条纹地垫。',
+        trueStairsAns: '五楼过道窗户没关严，雾飘进来全是冷的。我猫在怀里一直发抖，连大气都没敢出。',
+        fakeStairsAns: '五楼窗户锁得好好的，我一路小跑上来的，一点也不觉得冷。',
+        trueReasonAns: '501 刚才有人在门外学我妈的声音喊我开门，我妈明明在老家！求你让我进去躲一晚。',
+        fakeReasonAns: '我画室停电了，想借你屋里的插座充会儿手机，充完我就回五楼。'
+      },
+      {
+        id: 'zhao_601',
+        name: '赵卫东',
+        apt: '601室',
+        serial: 'HL-07-6011',
+        role: '货运司机',
+        perkText: '加固门栓额外 +10% 门锁耐久',
+        perkType: 'repair',
+        traitDesc: '浓眉国字脸，左脸颊有一道旧疤，穿军绿大衣',
+        householdNote: '跑夜班冷链运输，嗓门粗，工具箱常放后备箱，熟悉木工加固。',
+        skin: '#bf997a',
+        coat: '#354534',
+        hair: '#252525',
+        hairStyle: 'short',
+        glasses: false,
+        mole: 'leftScar',
+        hearingAid: null,
+        trueHomeAns: '601 老赵，开冷链厢货的。上个月搬冻肉蹭破了左脸颊，楼下院里那辆蓝牌轻卡就是我的。',
+        fakeHomeAns: '601 赵卫东，开出租车的，右脸这道印子是小时候摔的。',
+        trueStairsAns: '六楼防火门合页断了一半，底下有个穿睡衣的背影一动不动站着，我抄起扳手贴墙绕上来的。',
+        fakeStairsAns: '六楼防火门关得严丝合缝，我推门上来的时候一个人影都没瞧见。',
+        trueReasonAns: '我家防盗门锁芯昨天卡死了，只能拿木方虚顶着。咱俩凑一屋，后半夜谁也别想撞开这扇铁门。',
+        fakeReasonAns: '我车停楼下忘了拔钥匙，先在你屋里暖和两分钟，你把门开大点。'
+      },
+      {
+        id: 'xu_702',
+        name: '许哲',
+        apt: '702室',
+        serial: 'HL-07-7023',
+        role: '对门程序员',
+        perkText: '全屋电力消耗降低，充电额外 +8%',
+        perkType: 'charge',
+        traitDesc: '戴黑框近视镜，下巴微青胡茬，穿连帽卫衣',
+        householdNote: '就住斜对门 702，高度近视，上周六刚向 704 借走一把十字螺丝刀。',
+        skin: '#d8bc9f',
+        coat: '#2e3846',
+        hair: '#1c1f24',
+        hairStyle: 'messy',
+        glasses: 'rect',
+        mole: null,
+        hearingAid: null,
+        trueHomeAns: '咱俩斜对门 702 啊！上周六我装电脑机箱，还找你借过一把黄柄十字螺丝刀，一直没顾上还你。',
+        fakeHomeAns: '我就住对门 702，上周找你借的那把活动扳手我放门口鞋柜上了。',
+        trueStairsAns: '我刚从 702 猫眼往外看，有个跟我长得一模一样的人在六楼半往上走！我抓起出入证就窜到你门前了！',
+        fakeStairsAns: '我刚睡醒出来倒垃圾，顺便过来串个门看看你睡没睡。',
+        trueReasonAns: '那东西快摸到七楼缓步台了，702 它肯定知道位置，你快拉栓放我进屋！',
+        fakeReasonAns: '对门邻居你还防着干嘛，快开门，我给你看个好东西。'
+      },
+      {
+        id: 'liang_302',
+        name: '梁敏',
+        apt: '302室',
+        serial: 'HL-07-3026',
+        role: '超市收银员',
+        perkText: '入屋时随身携带 +2 份罐头口粮',
+        perkType: 'foodGift',
+        traitDesc: '烫卷短发，左眼角下有泪痣，穿驼色呢子外套',
+        householdNote: '便民超市员工，封控前囤了几听午餐肉罐头，说话语速偏快。',
+        skin: '#dcbda2',
+        coat: '#735a43',
+        hair: '#36271e',
+        hairStyle: 'bob',
+        glasses: false,
+        mole: 'leftEye',
+        hearingAid: null,
+        trueHomeAns: '我住 302，陈大爷对门，在巷口便民超市干收银。兜里还揣着两听梅林午餐肉没舍得吃。',
+        fakeHomeAns: '我住 302，在巷口药店上班，家里就剩半袋挂面了。',
+        trueStairsAns: '二楼上三楼的台阶湿漉漉的，全是光脚踩出来的水印子，我连鞋底都不敢擦出声。',
+        fakeStairsAns: '楼道干爽得很，一丁点水渍都没有，我踩着高跟鞋一路走上来的。',
+        trueReasonAns: '我那屋阳台玻璃裂了条缝，白雾直往屋里灌。我带了罐头，算我的伙食费成吗？',
+        fakeReasonAns: '超市发福利登记门牌号，你把门打开签个字就行。'
+      },
+      {
+        id: 'ma_801',
+        name: '马强',
+        apt: '801室',
+        serial: 'HL-07-8015',
+        role: '顶楼焊工',
+        perkText: '加固门栓额外 +10% 门锁耐久',
+        perkType: 'repair',
+        traitDesc: '平头宽肩，右耳戴银色耳圈，穿黑色防风夹克',
+        householdNote: '住顶楼 801，常帮物业焊防盗窗，天台水箱钥匙在他手里。',
+        skin: '#c49b7b',
+        coat: '#202429',
+        hair: '#191b1e',
+        hairStyle: 'buzz',
+        glasses: false,
+        mole: 'rightEarRing',
+        hearingAid: null,
+        trueHomeAns: '顶楼 801 马强，一楼车棚防盗网还是我去年焊的。天台铁门钥匙一直挂我裤腰上。',
+        fakeHomeAns: '801 马强，天台铁门早焊死了，我也没上去过。',
+        trueStairsAns: '八楼天台铁门刚才被外头什么东西撞得哐哐响，顶楼天花板直掉灰，我只能往下撤一层。',
+        fakeStairsAns: '八楼上头一点动静都没有，我是嫌顶楼太闷下来透透气的。',
+        trueReasonAns: '七楼上下都有遮挡，比顶楼强。开门让我进去，明天白天我把你这防盗链焊死两道。',
+        fakeReasonAns: '物业让我挨家检查防盗门合页，你把门打开我敲两下试试。'
+      },
+      {
+        id: 'zheng_grid',
+        name: '郑磊',
+        apt: '社防巡查',
+        serial: 'HL-07-0012',
+        role: '街道网格员',
+        perkText: '入屋送 +1 份口粮与 +15% 备用电池',
+        perkType: 'supplyGift',
+        traitDesc: '戴深蓝鸭舌帽与黑框眼镜，穿反光条执勤棉服',
+        householdNote: '桦林街道驻点网格员，持有 0012 号段巡查证，随身背应急手电包。',
+        skin: '#d1b094',
+        coat: '#1e3348',
+        hair: '#22252a',
+        hairStyle: 'cap',
+        glasses: 'rect',
+        mole: null,
+        hearingAid: null,
+        trueHomeAns: '我是桦林街道驻 7 号楼网格员郑磊，巡查证尾号 0012，前天下午刚在单元门口贴过封控告示。',
+        fakeHomeAns: '我是街道网格员郑磊，巡查证尾号 0099，今天刚调过来接管你们 9 号楼。',
+        trueStairsAns: '一楼单元大铁门锁链断在地上，我的对讲机进了楼道就只剩电流麦声，跟指挥车断联了。',
+        fakeStairsAns: '一楼大铁门锁得好好的，指挥车刚在对讲机里让我上来统计人数。',
+        trueReasonAns: '外头白雾浓度超标没法回街道办，我包里还有备用干粮和几节工业电池，借宿一晚天亮再联系车队。',
+        fakeReasonAns: '现在执行夜间入户清点，按规定所有住户必须敞门接受核查。'
+      },
+      {
+        id: 'wu_501',
+        name: '吴浩',
+        apt: '501室',
+        serial: 'HL-07-5017',
+        role: '夜班药师',
+        perkText: '煮热汤休整额外 +10 理智',
+        perkType: 'sanity',
+        traitDesc: '中分黑发，鼻梁左翼有一颗小痣，穿藏青毛呢领外套',
+        householdNote: '中心医院中药房药师，身上常有艾草味，和 502 周小雨是对门。',
+        skin: '#dabaa0',
+        coat: '#252c3d',
+        hair: '#1a1c20',
+        hairStyle: 'short',
+        glasses: false,
+        mole: 'noseLeft',
+        hearingAid: null,
+        trueHomeAns: '501 吴浩，医院中药房抓药的。对门 502 小姑娘养了只黑猫，平时总爱蹲我家鞋架上。',
+        fakeHomeAns: '501 吴浩，在西药房上班，对门 502 一直空着没人住。',
+        trueStairsAns: '刚才有人在五楼门外模仿周小雨她妈的嗓音叫门，腔调生硬得像磁带卡壳，我赶紧从步梯溜上来了。',
+        fakeStairsAns: '五楼刚才有邻居在聊天，挺热闹的，我也上来转转。',
+        trueReasonAns: '我包里带了安神茶包，晚上守夜不容易犯迷糊。放我进来搭把手吧。',
+        fakeReasonAns: '我上来看看你屋里有几个人，要是就你一个我就进来坐坐。'
+      },
+      {
+        id: 'sun_603',
+        name: '孙桂兰',
+        apt: '603室',
+        serial: 'HL-07-6032',
+        role: '退休裁缝',
+        perkText: '每晚全屋口粮消耗减少 1 份 (精打细算)',
+        perkType: 'rationSave',
+        traitDesc: '花白盘发，戴老花圆镜，穿暗紫棉马甲',
+        householdNote: '老住户，做了一辈子缝纫活，眼神极毒，熟悉楼里各家人口。',
+        skin: '#cfb096',
+        coat: '#463047',
+        hair: '#9aa0a6',
+        hairStyle: 'bun',
+        glasses: 'round',
+        mole: null,
+        hearingAid: null,
+        trueHomeAns: '603 孙姨，在楼下开了二十年改衣铺。你去年冬天那件羽绒服拉链坏了还是找我换的铜头。',
+        fakeHomeAns: '603 孙桂兰，在菜市场卖干货的，刚搬进这栋楼没两个月。',
+        trueStairsAns: '六楼声控灯忽明忽暗，我瞧见墙影子里有个人脖子歪在肩膀上，腿都吓软了才扶着栏杆爬上七楼。',
+        fakeStairsAns: '六楼灯坏了黑漆漆的，我摸黑一步跨两阶就跑上来了，半点不费劲。',
+        trueReasonAns: '老婆子吃得少，还能帮你把散装干粮分匀实了。别把我关在外头吹冷风啊。',
+        fakeReasonAns: '开门让我进去量量门帘尺寸，量完我就走。'
+      }
+    ];
+
+    // Broadcast rules progressively highlighted each day (all mechanics active & fair!)
+    const BROADCAST_RULES = [
+      {
+        day: 1,
+        title: '第1号通告：瞳孔缩光反射与核心体温',
+        detail: '1. 强光手电直射眼部时，正常活人瞳孔会迅速收缩；伪人瞳孔死板不缩，或呈纵向细裂。\n2. 活人受寒后体温仍在 35.7°C~37.3°C 之间；伪人常低于 34.9°C 或高于 39.8°C。'
+      },
+      {
+        day: 2,
+        title: '第2号通告：防伪钢印、体貌与口腔齿列',
+        detail: '3. 7号楼正规钢印为「桦社防[07]」，伪造证件常错印为 [70] 或 [09]，或漏掉本人黑痣、眼镜、助听器等特征。\n4. 令其张嘴检查时，若见双排细密尖齿或黑紫上颚，立即反锁铁栓。'
+      },
+      {
+        day: 3,
+        title: '第3号通告：365nm紫外显影与隔门脉搏',
+        detail: '5. 部分高阶伪人体温与瞳孔已接近常人，必须用 365nm 紫外灯扫过颈侧与额角，查验青绿色皮下接缝荧光。\n6. 活人脉搏在 72~106 bpm 之间自然起伏；伪人脉搏常死板锁定在整数 60.0 bpm 机械节律。'
+      },
+      {
+        day: 4,
+        title: '第4号通告：盗用证件与熟人记忆盲区',
+        detail: '7. 近期出现拾取遇害邻居真证件敲门的个体。即便出入证完全合规，也务必盘问住户家常与楼道细节，核对是否与《7号楼底档》吻合。'
+      },
+      {
+        day: 5,
+        title: '第5号终夜通告：黎明六点防化转运车进驻',
+        detail: '8. 今夜为最后一轮封控值守。坚持至明早 06:00 且屋内无潜伏伪人，即可全员登车撤离桦林新村。'
+      }
+    ];
+
+    // =========================================================================
+    // 3. GAME STATE & PROCEDURAL ENCOUNTER GENERATOR
+    // =========================================================================
+    const MAX_DAYS = 5;
+    let state = null;
+
+    function shuffleArray(arr) {
+      const copy = arr.slice();
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = copy[i];
+        copy[i] = copy[j];
+        copy[j] = tmp;
+      }
+      return copy;
+    }
+
+    function createVisitorInstance(template, dayNum, isMimic) {
+      // Determine specific mimic flaws if isMimic === true
+      const flaws = {
+        pupilRigid: false,     // Day 1+
+        tempAbnormal: false,   // Day 1+
+        forgedStamp: false,    // Day 2+
+        missingTrait: false,   // Day 2+
+        doubleTeeth: false,    // Day 2+
+        uvSeam: false,         // Day 3+
+        roboticPulse: false,   // Day 3+
+        wrongLore: false       // Day 1+
+      };
+
+      if (isMimic) {
+        if (dayNum === 1) {
+          // Guarantee clear Day-1 flaws + optional secondary flaw
+          if (Math.random() < 0.55) {
+            flaws.pupilRigid = true;
+            flaws.wrongLore = true;
+          } else {
+            flaws.tempAbnormal = true;
+            flaws.pupilRigid = Math.random() < 0.5;
+            if (!flaws.pupilRigid) flaws.wrongLore = true;
+          }
+        } else if (dayNum === 2) {
+          const pool = ['forgedStamp', 'doubleTeeth', 'pupilRigid', 'tempAbnormal', 'wrongLore'];
+          if (template.mole || template.glasses || template.hearingAid) {
+            pool.push('missingTrait');
+          }
+          const picked = shuffleArray(pool).slice(0, 2);
+          picked.forEach(function (k) { flaws[k] = true; });
+        } else {
+          // Day 3-5 cunning mimics: pick 2 subtle or mixed flaws
+          const pool = ['uvSeam', 'roboticPulse', 'wrongLore', 'doubleTeeth', 'forgedStamp', 'pupilRigid'];
+          if (template.mole || template.glasses || template.hearingAid) {
+            pool.push('missingTrait');
+          }
+          // High chance of UV seam or robotic pulse on Day 3+
+          const primary = Math.random() < 0.65 ? (Math.random() < 0.55 ? 'uvSeam' : 'roboticPulse') : pool[Math.floor(Math.random() * pool.length)];
+          flaws[primary] = true;
+          const rest = pool.filter(function (x) { return x !== primary; });
+          flaws[rest[Math.floor(Math.random() * rest.length)]] = true;
+        }
+      }
+
+      // Concrete physical values
+      let temp = +(36.1 + Math.random() * 1.0).toFixed(1);
+      if (!isMimic && Math.random() < 0.3) {
+        temp = +(35.8 + Math.random() * 0.3).toFixed(1); // slightly chilly human, still >= 35.8
+      }
+      if (flaws.tempAbnormal) {
+        temp = Math.random() < 0.72 ? +(32.8 + Math.random() * 1.8).toFixed(1) : +(40.1 + Math.random() * 0.8).toFixed(1);
+      }
+
+      let baseBpm = Math.floor(78 + Math.random() * 24);
+      if (flaws.roboticPulse) {
+        baseBpm = 60;
+      }
+
+      const stamp = flaws.forgedStamp
+        ? (Math.random() < 0.5 ? '桦社防[70]' : '桦社防[09]')
+        : '桦社防[07]';
+
+      const serialShown = (flaws.forgedStamp && Math.random() < 0.5)
+        ? template.serial.slice(0, -1) + ((parseInt(template.serial.slice(-1), 10) + 3) % 10)
+        : template.serial;
+
+      return {
+        uid: template.id + '_' + dayNum,
+        template: template,
+        dayMet: dayNum,
+        isMimic: isMimic,
+        flaws: flaws,
+        temp: temp,
+        baseBpm: baseBpm,
+        stamp: stamp,
+        serialShown: serialShown,
+        violent: isMimic && Math.random() < 0.65,
+        // Tracking player inspection progress on this visitor
+        inspectedCard: false,
+        inspectedBio: false,
+        inspectedTeeth: false,
+        pupilTested: false,
+        uvSwept: false,
+        askedHome: false,
+        askedStairs: false,
+        askedReason: false,
+        mouthOpenTimer: 0,
+        reinspectedInRoom: false
+      };
+    }
+
+    function buildSchedule() {
+      const shuffled = shuffleArray(RESIDENTS_DB);
+      const scheduleByDay = {};
+      // 5 nights * 2 visitors = 10 unique residents
+      for (let d = 1; d <= MAX_DAYS; d++) {
+        const pair = [shuffled[(d - 1) * 2], shuffled[(d - 1) * 2 + 1]];
+        let mimicFlags;
+        if (d === 1) {
+          // Night 1 always has 1 real human & 1 mimic so player can recruit a partner fairly
+          mimicFlags = Math.random() < 0.5 ? [false, true] : [true, false];
+        } else {
+          const r = Math.random();
+          if (r < 0.25) mimicFlags = [false, false];
+          else if (r < 0.80) mimicFlags = Math.random() < 0.5 ? [true, false] : [false, true];
+          else mimicFlags = [true, true];
+        }
+        scheduleByDay[d] = [
+          createVisitorInstance(pair[0], d, mimicFlags[0]),
+          createVisitorInstance(pair[1], d, mimicFlags[1])
+        ];
+      }
+      return scheduleByDay;
+    }
+
+    function loadBestRecord() {
+      try {
+        return localStorage.getItem('room704_best_record') || '暂无通关记录';
+      } catch (e) {
+        return '暂无通关记录';
+      }
+    }
+
+    function saveBestRecord(label) {
+      try {
+        localStorage.setItem('room704_best_record', label);
+      } catch (e) {}
+    }
+
+    function initNewGame() {
+      state = {
+        day: 1,
+        phase: 'night', // 'night' | 'day' | 'gameover'
+        door: 85,
+        power: 85,
+        sanity: 90,
+        food: 5,
+        ap: 3,
+        schedule: buildSchedule(),
+        visitorIdx: 0,
+        visitorActive: false, // false = waiting to press "贴近猫眼迎客"
+        currentVisitor: null,
+        roommates: [], // array of visitor instances let inside
+        lightMode: 'natural', // 'natural' | 'flash' | 'uv'
+        pointer: { x: 200, y: 175, active: false },
+        stats: {
+          humansSaved: 0,
+          mimicsBlocked: 0,
+          humansRejected: 0,
+          mimicsLetIn: 0
+        },
+        logs: []
+      };
+
+      addLog('radio', '【FM 94.8 防指急电】桦林新村已进入白雾封控第 1 夜。切勿单人独处过夜，开门前务必用强光测瞳孔缩光反射、核查体温与出入证。');
+      addLog('event', '704室防盗门铁栓已落锁。七楼声控灯忽明忽暗，门外步梯传来了第一串脚步声。');
+
+      switchTab('rules');
+      renderRegistryList('');
+      renderAllUI();
+    }
+
+    // =========================================================================
+    // 4. LOGGING & UI RENDERING
+    // =========================================================================
+    function addLog(type, text) {
+      if (!state) return;
+      const styles = {
+        radio: { tag: '广播', cls: 'bg-amber-500/15 text-amber-300 border-amber-600/40' },
+        speech: { tag: '隔门', cls: 'bg-sky-500/15 text-sky-200 border-sky-600/40' },
+        forensic: { tag: '取证', cls: 'bg-violet-500/15 text-violet-200 border-violet-600/40' },
+        warn: { tag: '警报', cls: 'bg-rose-500/20 text-rose-200 border-rose-600/50' },
+        ok: { tag: '整备', cls: 'bg-emerald-500/15 text-emerald-200 border-emerald-600/40' },
+        event: { tag: '记录', cls: 'bg-slate-700/40 text-slate-300 border-slate-600/40' }
+      };
+      const meta = styles[type] || styles.event;
+      state.logs.unshift({ tag: meta.tag, cls: meta.cls, text: text });
+      if (state.logs.length > 40) state.logs.pop();
+      renderLogs();
+    }
+
+    function renderLogs() {
+      const box = document.getElementById('logContainer');
+      if (!box || !state) return;
+      box.innerHTML = state.logs.map(function (item) {
+        return (
+          '<div class="flex items-start gap-2 bg-[#0d1217] border border-[#1d2630] rounded-lg px-2.5 py-2">' +
+            '<span class="shrink-0 mono text-[10px] px-1.5 py-0.5 rounded border ' + item.cls + '">' + item.tag + '</span>' +
+            '<span class="text-slate-200 leading-relaxed">' + escapeHtml(item.text) + '</span>' +
+          '</div>'
+        );
+      }).join('');
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function clampStats() {
+      state.door = Math.max(0, Math.min(100, Math.round(state.door)));
+      state.power = Math.max(0, Math.min(100, Math.round(state.power)));
+      state.sanity = Math.max(0, Math.min(100, Math.round(state.sanity)));
+      state.food = Math.max(0, Math.round(state.food));
+    }
+
+    function renderAllUI() {
+      if (!state) return;
+      clampStats();
+
+      // Top Header
+      const dayBadge = document.getElementById('dayBadge');
+      const phaseDot = document.getElementById('phaseDot');
+      const subPhaseText = document.getElementById('subPhaseText');
+      const leftNights = Math.max(0, MAX_DAYS - state.day + 1);
+
+      if (state.phase === 'night') {
+        dayBadge.textContent = '第 ' + state.day + ' 夜 · 子夜守门';
+        dayBadge.className = 'mono text-xs px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 font-semibold';
+        phaseDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-500 shadow-[0_0_8px_#f59e0b]';
+        subPhaseText.textContent = '白雾封控期 · 撑过今夜还剩 ' + (leftNights - 1) + ' 夜迎来转运车';
+      } else if (state.phase === 'day') {
+        dayBadge.textContent = '第 ' + state.day + ' 日 · 白昼整备';
+        dayBadge.className = 'mono text-xs px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30 font-semibold';
+        phaseDot.className = 'w-2.5 h-2.5 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8]';
+        subPhaseText.textContent = '楼道暂时安静 · 分配行动点修门、发电或复检屋内人员';
+      }
+
+      // Gauges
+      document.getElementById('doorBar').style.width = state.door + '%';
+      document.getElementById('doorBar').className = 'h-full transition-all duration-300 ' + (state.door <= 30 ? 'bg-rose-500' : state.door <= 55 ? 'bg-amber-400' : 'bg-emerald-500');
+      document.getElementById('doorVal').textContent = state.door + '%';
+      document.getElementById('doorVal').className = 'mono font-semibold ' + (state.door <= 30 ? 'text-rose-400' : 'text-emerald-400');
+
+      document.getElementById('powerBar').style.width = state.power + '%';
+      document.getElementById('powerVal').textContent = state.power + '%';
+
+      document.getElementById('sanityBar').style.width = state.sanity + '%';
+      document.getElementById('sanityVal').textContent = String(state.sanity);
+
+      document.getElementById('foodVal').textContent = state.food + '份';
+
+      // Occupancy indicator
+      const totalPeople = 1 + state.roommates.length;
+      const occChip = document.getElementById('occupancyChip');
+      const occVal = document.getElementById('occupancyVal');
+      if (totalPeople === 1) {
+        occChip.className = 'bg-rose-950/60 border border-rose-700/60 text-rose-300 rounded-md px-2.5 py-1 flex items-center gap-1.5 font-medium';
+        occVal.textContent = '屋内 1 人 (独处高危)';
+      } else {
+        occChip.className = 'bg-emerald-950/50 border border-emerald-700/50 text-emerald-300 rounded-md px-2.5 py-1 flex items-center gap-1.5 font-medium';
+        occVal.textContent = '屋内 ' + totalPeople + ' 人 (结伴顶门)';
+      }
+
+      document.getElementById('roomCountDot').textContent = String(state.roommates.length);
+      document.getElementById('bestRecordText').textContent = loadBestRecord();
+
+      // Phase Panels
+      const nightToolbar = document.getElementById('nightToolbar');
+      const daytimePanel = document.getElementById('daytimePanel');
+      const knockArrivalBox = document.getElementById('knockArrivalBox');
+      const activeToolsBox = document.getElementById('activeToolsBox');
+      const visitorCounterBadge = document.getElementById('visitorCounterBadge');
+
+      if (state.phase === 'night') {
+        nightToolbar.classList.remove('hidden');
+        daytimePanel.classList.add('hidden');
+        daytimePanel.classList.remove('flex');
+
+        const tonightList = state.schedule[state.day] || [];
+        visitorCounterBadge.textContent = '今夜待检：第 ' + Math.min(state.visitorIdx + 1, tonightList.length) + ' / ' + tonightList.length + ' 位';
+
+        if (!state.visitorActive) {
+          knockArrivalBox.classList.remove('hidden');
+          activeToolsBox.classList.add('hidden');
+          activeToolsBox.classList.remove('flex');
+          const nextV = tonightList[state.visitorIdx];
+          document.getElementById('preKnockDesc').textContent =
+            state.visitorIdx === 0
+              ? '子夜降临，七楼声控灯骤然亮起。有人踩着水泥台阶停在了 704 防盗门外。'
+              : '前一位访客离开不久，步梯拐角又响起了急促的脚步声，指节叩响了铁门。';
+          document.getElementById('visitorClaimName').textContent = nextV ? '门外有人叩门' : '楼道寂静';
+          document.getElementById('visitorClaimApt').textContent = '点击下方按钮贴近猫眼核验';
+        } else {
+          knockArrivalBox.classList.add('hidden');
+          activeToolsBox.classList.remove('hidden');
+          activeToolsBox.classList.add('flex');
+          const v = state.currentVisitor;
+          if (v) {
+            document.getElementById('visitorClaimName').textContent = v.template.name + ' (' + v.template.role + ')';
+            document.getElementById('visitorClaimApt').textContent = '自称住址：' + v.template.apt;
+          }
+        }
+      } else if (state.phase === 'day') {
+        nightToolbar.classList.add('hidden');
+        daytimePanel.classList.remove('hidden');
+        daytimePanel.classList.add('flex');
+        visitorCounterBadge.textContent = '白昼整备 · 门外白雾弥漫';
+        document.getElementById('visitorClaimName').textContent = '7楼过道空无一人';
+        document.getElementById('visitorClaimApt').textContent = '防盗链紧扣 · 白昼休整中';
+        document.getElementById('apVal').textContent = String(state.ap);
+
+        document.getElementById('btnActRepair').disabled = state.ap <= 0 || state.door >= 100;
+        document.getElementById('btnActCharge').disabled = state.ap <= 0 || state.power >= 100;
+        document.getElementById('btnActScavenge').disabled = state.ap <= 0;
+        document.getElementById('btnActRest').disabled = state.ap <= 0 || state.food <= 0 || state.sanity >= 100;
+      }
+
+      // Light mode button highlights
+      updateLightButtons();
+      renderBioReadout();
+      renderEvidenceChecklist();
+      renderIDCardTab();
+      renderRulesTab();
+      renderRoommatesTab();
+    }
+
+    function updateLightButtons() {
+      const modeNames = {
+        natural: '光学模式：猫眼自然光',
+        flash: '光学模式：强光手电 (照眼测瞳)',
+        uv: '光学模式：365nm 紫外显影灯'
+      };
+      document.getElementById('camModeLabel').textContent = modeNames[state.lightMode] || modeNames.natural;
+
+      const btnNat = document.getElementById('btnLightNatural');
+      const btnFlash = document.getElementById('btnLightFlash');
+      const btnUV = document.getElementById('btnLightUV');
+
+      btnNat.className = 'btn-tactile rounded-lg py-2 px-2 text-xs font-medium flex flex-col items-center border ' +
+        (state.lightMode === 'natural' ? 'bg-amber-500/20 border-amber-500 text-amber-200' : 'bg-[#1a222b] border-[#2f3c4a] text-slate-300');
+      btnFlash.className = 'btn-tactile rounded-lg py-2 px-2 text-xs font-medium flex flex-col items-center border ' +
+        (state.lightMode === 'flash' ? 'bg-sky-500/25 border-sky-400 text-sky-100' : 'bg-[#1a222b] border-[#2f3c4a] text-slate-300');
+      btnUV.className = 'btn-tactile rounded-lg py-2 px-2 text-xs font-medium flex flex-col items-center border ' +
+        (state.lightMode === 'uv' ? 'bg-violet-600/30 border-violet-400 text-violet-100' : 'bg-[#1a222b] border-[#2f3c4a] text-slate-300');
+
+      const v = state.currentVisitor;
+      const active = state.phase === 'night' && state.visitorActive && !!v;
+      document.getElementById('btnGiveFoodLeave').disabled = !active || state.food <= 0;
+      document.getElementById('btnAllowIn').disabled = !active;
+      document.getElementById('btnRejectDoor').disabled = !active;
+    }
+
+    function renderBioReadout() {
+      const tempEl = document.getElementById('tempReadout');
+      const pulseEl = document.getElementById('pulseReadout');
+      const tagEl = document.getElementById('bioStatusTag');
+      const v = state.currentVisitor;
+
+      if (!v || !state.visitorActive || state.phase !== 'night' || !v.inspectedBio) {
+        tempEl.textContent = '--.- °C';
+        tempEl.className = 'mono text-sm font-bold text-slate-400';
+        pulseEl.textContent = '--- bpm';
+        pulseEl.className = 'mono text-sm font-bold text-slate-400';
+        tagEl.textContent = '未采样';
+        tagEl.className = 'mono text-[10px] px-1.5 py-0.2 rounded bg-slate-800 text-slate-400';
+        return;
+      }
+
+      const tempBad = v.temp < 35.5 || v.temp > 38.5;
+      tempEl.textContent = v.temp.toFixed(1) + ' °C';
+      tempEl.className = 'mono text-sm font-bold ' + (tempBad ? 'text-rose-400' : 'text-emerald-300');
+
+      if (v.flaws.roboticPulse) {
+        pulseEl.textContent = '60.0 bpm';
+        pulseEl.className = 'mono text-sm font-bold text-rose-400';
+      } else {
+        pulseEl.textContent = v.baseBpm + ' bpm';
+        pulseEl.className = 'mono text-sm font-bold text-emerald-300';
+      }
+
+      if (tempBad || v.flaws.roboticPulse) {
+        tagEl.textContent = '读数异常';
+        tagEl.className = 'mono text-[10px] px-1.5 py-0.2 rounded bg-rose-900/70 text-rose-300';
+      } else {
+        tagEl.textContent = '体征平稳';
+        tagEl.className = 'mono text-[10px] px-1.5 py-0.2 rounded bg-emerald-900/60 text-emerald-300';
+      }
+    }
+
+    function renderEvidenceChecklist() {
+      const listEl = document.getElementById('evidenceList');
+      const countEl = document.getElementById('evidenceCountBadge');
+      const v = state.currentVisitor;
+
+      if (!v || !state.visitorActive || state.phase !== 'night') {
+        countEl.textContent = '0/4';
+        listEl.innerHTML = '<li class="text-slate-500 text-[11px]">当前无门外受检对象</li>';
+        return;
+      }
+
+      const items = [];
+      if (v.pupilTested) {
+        items.push(v.flaws.pupilRigid
+          ? { bad: true, text: '强光测瞳：瞳孔死板不缩且呈竖裂' }
+          : { bad: false, text: '强光测瞳：双侧瞳孔缩光反射正常' });
+      }
+      if (v.uvSwept) {
+        items.push(v.flaws.uvSeam
+          ? { bad: true, text: '紫外显影：颈侧浮现青绿皮下接缝' }
+          : { bad: false, text: '紫外显影：表皮无荧光接缝或菌斑' });
+      }
+      if (v.inspectedTeeth) {
+        items.push(v.flaws.doubleTeeth
+          ? { bad: true, text: '口腔查验：牙床拥挤可见双排细齿' }
+          : { bad: false, text: '口腔查验：齿列正常，舌苔清晰' });
+      }
+      if (v.inspectedBio) {
+        const bioAnom = v.flaws.tempAbnormal || v.flaws.roboticPulse;
+        items.push(bioAnom
+          ? { bad: true, text: '体征采样：' + (v.flaws.tempAbnormal ? ('体温 ' + v.temp.toFixed(1) + '°C 失常') : '脉搏恒定 60.0 机械波') }
+          : { bad: false, text: '体征采样：体温与心率波动符合活人' });
+      }
+      if (v.inspectedCard) {
+        items.push(v.flaws.forgedStamp
+          ? { bad: true, text: '证件核查：红章错印为 ' + v.stamp }
+          : { bad: false, text: '证件核查：已提取出入证，待比对底档' });
+      }
+
+      countEl.textContent = items.length + ' 项';
+      if (items.length === 0) {
+        listEl.innerHTML = '<li class="text-slate-400 text-[11px]">请使用下方光学、体征或盘问工具取证</li>';
+        return;
+      }
+
+      listEl.innerHTML = items.map(function (it) {
+        return (
+          '<li class="flex items-start gap-1.5 ' + (it.bad ? 'text-rose-300 font-medium' : 'text-emerald-300/90') + '">' +
+            '<span>' + (it.bad ? '▲' : '●') + '</span>' +
+            '<span>' + escapeHtml(it.text) + '</span>' +
+          '</li>'
+        );
+      }).join('');
+    }
+
+    function renderIDCardTab() {
+      const emptyBox = document.getElementById('emptyCardState');
+      const cardView = document.getElementById('idCardView');
+      const v = state.currentVisitor;
+
+      if (!v || !state.visitorActive || state.phase !== 'night' || !v.inspectedCard) {
+        emptyBox.classList.remove('hidden');
+        cardView.classList.add('hidden');
+        return;
+      }
+
+      emptyBox.classList.add('hidden');
+      cardView.classList.remove('hidden');
+
+      document.getElementById('cardName').textContent = v.template.name;
+      document.getElementById('cardApt').textContent = v.template.apt;
+      document.getElementById('cardSerial').textContent = v.serialShown;
+      document.getElementById('cardDate').textContent = '2026-12-01';
+      document.getElementById('cardTrait').textContent = v.template.traitDesc;
+      document.getElementById('cardStampBox').textContent = v.stamp;
+    }
+
+    function renderRegistryList(query) {
+      const box = document.getElementById('registryList');
+      if (!box) return;
+      const q = (query || '').trim().toLowerCase();
+      const filtered = RESIDENTS_DB.filter(function (r) {
+        if (!q) return true;
+        return r.name.toLowerCase().indexOf(q) !== -1 ||
+               r.apt.toLowerCase().indexOf(q) !== -1 ||
+               r.role.toLowerCase().indexOf(q) !== -1;
+      });
+
+      if (filtered.length === 0) {
+        box.innerHTML = '<div class="text-slate-500 text-center py-4">未找到匹配住户档案</div>';
+        return;
+      }
+
+      box.innerHTML = filtered.map(function (r) {
+        return (
+          '<div class="bg-[#171f27] border border-[#283543] rounded-lg p-2.5 space-y-1">' +
+            '<div class="flex items-center justify-between">' +
+              '<span class="font-bold text-slate-100">' + escapeHtml(r.apt) + ' · ' + escapeHtml(r.name) + '</span>' +
+              '<span class="mono text-[11px] text-amber-300/90">' + escapeHtml(r.serial) + '</span>' +
+            '</div>' +
+            '<div class="text-[11px] text-sky-300/90">职业专长：' + escapeHtml(r.role) + ' (' + escapeHtml(r.perkText) + ')</div>' +
+            '<div class="text-[11px] text-slate-300">体貌特征：' + escapeHtml(r.traitDesc) + '</div>' +
+            '<div class="text-[11px] text-slate-400">邻里底档：' + escapeHtml(r.householdNote) + '</div>' +
+          '</div>'
+        );
+      }).join('');
+    }
+
+    function renderRulesTab() {
+      const box = document.getElementById('rulesListContainer');
+      if (!box || !state) return;
+      box.innerHTML = BROADCAST_RULES.map(function (r) {
+        const unlocked = r.day <= state.day;
+        if (unlocked) {
+          return (
+            '<div class="bg-[#171f27] border border-[#2b3948] rounded-lg p-2.5 space-y-1">' +
+              '<div class="font-bold text-amber-300">' + escapeHtml(r.title) + '</div>' +
+              '<div class="text-[11px] text-slate-300 whitespace-pre-line leading-relaxed">' + escapeHtml(r.detail) + '</div>' +
+            '</div>'
+          );
+        } else {
+          return (
+            '<div class="bg-[#11161c] border border-[#1f2933] rounded-lg p-2.5 opacity-60">' +
+              '<div class="font-semibold text-slate-500">第 ' + r.day + ' 日破晓频段待解锁</div>' +
+              '<div class="text-[11px] text-slate-600">生存至第 ' + r.day + ' 日清晨自动抄录最新伪人病理通报</div>' +
+            '</div>'
+          );
+        }
+      }).join('');
+    }
+
+    function renderRoommatesTab() {
+      const box = document.getElementById('roommatesContainer');
+      if (!box || !state) return;
+
+      if (state.roommates.length === 0) {
+        box.innerHTML =
+          '<div class="border border-dashed border-[#2b3744] rounded-lg p-5 text-center text-slate-400 space-y-1">' +
+            '<div class="font-semibold text-rose-300">屋内目前只有你自己</div>' +
+            '<p class="text-[11px]">若入夜后仍无同伴留宿，凌晨三点将触发独处撬门危机。</p>' +
+          '</div>';
+        return;
+      }
+
+      const canActDay = state.phase === 'day' && state.ap > 0;
+      box.innerHTML = state.roommates.map(function (rm, idx) {
+        let badgeHtml = '<span class="mono text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">未深度复检</span>';
+        if (rm.reinspectedInRoom) {
+          badgeHtml = rm.isMimic
+            ? '<span class="mono text-[10px] px-1.5 py-0.5 rounded bg-rose-900 text-rose-200 font-bold">复检异常：潜伏伪人!</span>'
+            : '<span class="mono text-[10px] px-1.5 py-0.5 rounded bg-emerald-900/70 text-emerald-200">复检确认：正常人类</span>';
+        }
+        return (
+          '<div class="bg-[#171f27] border border-[#2c3a48] rounded-lg p-3 space-y-2">' +
+            '<div class="flex items-center justify-between">' +
+              '<div>' +
+                '<span class="font-bold text-slate-100">' + escapeHtml(rm.template.name) + '</span>' +
+                '<span class="text-[11px] text-slate-400 ml-1.5">' + escapeHtml(rm.template.apt) + ' · ' + escapeHtml(rm.template.role) + '</span>' +
+              '</div>' +
+              badgeHtml +
+            '</div>' +
+            '<div class="text-[11px] text-sky-300/90">留宿协防：' + escapeHtml(rm.template.perkText) + '</div>' +
+            '<div class="flex items-center gap-2 pt-1">' +
+              '<button type="button" data-recheck="' + idx + '" ' + ((!canActDay || rm.reinspectedInRoom || state.power < 5) ? 'disabled' : '') +
+                ' class="btn-tactile flex-1 bg-[#212d3a] hover:bg-[#2a394a] border border-[#35475b] rounded py-1.5 text-[11px] text-slate-200">' +
+                '深度复检 (1 AP, -5%电)' +
+              '</button>' +
+              '<button type="button" data-evict="' + idx + '" ' + (!canActDay ? 'disabled' : '') +
+                ' class="btn-tactile flex-1 bg-rose-900/60 hover:bg-rose-800 border border-rose-700/60 rounded py-1.5 text-[11px] text-rose-100 font-semibold">' +
+                '持叉驱逐出屋 (1 AP)' +
+              '</button>' +
+            '</div>' +
+          '</div>'
+        );
+      }).join('');
+    }
+
+    function switchTab(tabKey) {
+      const tabs = ['card', 'registry', 'rules', 'room'];
+      tabs.forEach(function (k) {
+        const panel = document.getElementById('tabPanel_' + k);
+        if (panel) {
+          if (k === tabKey) panel.classList.remove('hidden');
+          else panel.classList.add('hidden');
+        }
+      });
+      document.querySelectorAll('.tab-btn').forEach(function (btn) {
+        const active = btn.getAttribute('data-tab') === tabKey;
+        btn.className = 'tab-btn py-2.5 px-2 border-b-2 relative ' +
+          (active ? 'border-amber-500 text-amber-300 bg-[#151c24]' : 'border-transparent text-slate-400 hover:text-slate-200');
+      });
+    }
+
+    // =========================================================================
+    // 5. NIGHT INTERACTION HANDLERS
+    // =========================================================================
+    function triggerShake() {
+      const card = document.getElementById('doorViewportCard');
+      card.classList.remove('shake-hit');
+      void card.offsetWidth;
+      card.classList.add('shake-hit');
+    }
+
+    function answerKnock() {
+      if (!state || state.phase !== 'night' || state.visitorActive) return;
+      const tonight = state.schedule[state.day] || [];
+      if (state.visitorIdx >= tonight.length) return;
+
+      state.currentVisitor = tonight[state.visitorIdx];
+      state.visitorActive = true;
+      state.lightMode = 'natural';
+      SoundFX.playKnock(false);
+
+      const v = state.currentVisitor;
+      addLog('speech', v.template.name + '在门外低声喊道：“704 有人醒着吗？我是 ' + v.template.apt + ' 的' + v.template.name + '，开一下猫眼看看我！”');
+      renderAllUI();
+    }
+
+    function setLightMode(mode) {
+      if (!state || state.phase !== 'night' || !state.visitorActive) return;
+      if (mode === state.lightMode) return;
+
+      if (mode === 'flash') {
+        if (state.power < 3) {
+          addLog('warn', '蓄电池电力不足 3%，强光手电无法点亮。');
+          SoundFX.playScanBeep(true);
+          return;
+        }
+        state.power -= 3;
+      } else if (mode === 'uv') {
+        if (state.power < 4) {
+          addLog('warn', '蓄电池电力不足 4%，365nm 紫外灯无法激发。');
+          SoundFX.playScanBeep(true);
+          return;
+        }
+        state.power -= 4;
+      }
+
+      state.lightMode = mode;
+      SoundFX.playSwitch(mode === 'uv' ? 740 : 540);
+      renderAllUI();
+    }
+
+    function inspectTeeth() {
+      if (!state || state.phase !== 'night' || !state.visitorActive || !state.currentVisitor) return;
+      const v = state.currentVisitor;
+      v.mouthOpenTimer = 260; // ~4.3 seconds at 60fps
+      SoundFX.playSwitch(460);
+
+      if (!v.inspectedTeeth) {
+        v.inspectedTeeth = true;
+        if (v.flaws.doubleTeeth) {
+          SoundFX.playEerieSting();
+          addLog('forensic', '【口腔查验】对方略显僵硬地张开嘴：下牙床内侧赫然挤着第二排细密尖齿！');
+        } else {
+          addLog('forensic', '【口腔查验】对方配合张嘴哈气：齿列整齐，未见畸变重齿。');
+        }
+      } else {
+        addLog('event', '你再次敲了敲门板，让门外的人张嘴复查口腔。');
+      }
+      renderAllUI();
+    }
+
+    function scanBioMetrics() {
+      if (!state || state.phase !== 'night' || !state.visitorActive || !state.currentVisitor) return;
+      const v = state.currentVisitor;
+      if (!v.inspectedBio) {
+        if (state.power < 4) {
+          addLog('warn', '蓄电池电力不足 4%，隔门体征仪无法启动。');
+          SoundFX.playScanBeep(true);
+          return;
+        }
+        state.power -= 4;
+        v.inspectedBio = true;
+      }
+
+      const anom = v.flaws.tempAbnormal || v.flaws.roboticPulse;
+      SoundFX.playScanBeep(anom);
+      if (anom) {
+        addLog('forensic', '【体征采样异常】红外体温 ' + v.temp.toFixed(1) + '°C，隔门脉搏 ' + (v.flaws.roboticPulse ? '60.0 bpm 呈死板机械等距波！' : (v.baseBpm + ' bpm。')));
+      } else {
+        addLog('forensic', '【体征采样正常】红外体温 ' + v.temp.toFixed(1) + '°C，脉搏 ' + v.baseBpm + ' bpm，随呼吸自然起伏。');
+      }
+      renderAllUI();
+    }
+
+    function checkIDSlot() {
+      if (!state || state.phase !== 'night' || !state.visitorActive || !state.currentVisitor) return;
+      const v = state.currentVisitor;
+      SoundFX.playSwitch(390);
+      if (!v.inspectedCard) {
+        v.inspectedCard = true;
+        addLog('forensic', '递物口铁盖翻开，一张印着「' + v.template.name + ' · ' + v.template.apt + '」的出入证滑了进来，红章字样为 ' + v.stamp + '。');
+      }
+      switchTab('card');
+      renderAllUI();
+    }
+
+    function askQuestion(kind) {
+      if (!state || state.phase !== 'night' || !state.visitorActive || !state.currentVisitor) return;
+      const v = state.currentVisitor;
+      SoundFX.playSwitch(510);
+
+      if (kind === 'home') {
+        v.askedHome = true;
+        const ans = v.flaws.wrongLore ? v.template.fakeHomeAns : v.template.trueHomeAns;
+        addLog('speech', '【盘问家常】' + v.template.name + '：“' + ans + '”');
+      } else if (kind === 'stairs') {
+        v.askedStairs = true;
+        const ans = (v.isMimic && (v.flaws.wrongLore || Math.random() < 0.5)) ? v.template.fakeStairsAns : v.template.trueStairsAns;
+        addLog('speech', '【盘问楼道】' + v.template.name + '：“' + ans + '”');
+      } else if (kind === 'reason') {
+        v.askedReason = true;
+        const ans = (v.isMimic && !v.flaws.uvSeam) ? v.template.fakeReasonAns : v.template.trueReasonAns;
+        addLog('speech', '【追问来意】' + v.template.name + '：“' + ans + '”');
+      }
+      renderAllUI();
+    }
+
+    function finishCurrentVisitor() {
+      state.visitorActive = false;
+      state.currentVisitor = null;
+      state.lightMode = 'natural';
+      state.visitorIdx += 1;
+
+      const tonight = state.schedule[state.day] || [];
+      if (state.visitorIdx >= tonight.length) {
+        resolveOvernightTransition();
+      } else {
+        renderAllUI();
+      }
+    }
+
+    function allowVisitorIn() {
+      if (!state || state.phase !== 'night' || !state.visitorActive || !state.currentVisitor) return;
+      const v = state.currentVisitor;
+      SoundFX.playBolt(true);
+
+      state.roommates.push(v);
+      if (v.isMimic) {
+        state.stats.mimicsLetIn += 1;
+        addLog('event', '你摘下防盗链让「' + v.template.name + '」进了屋。对方进门时鞋底没带半点水声，径直坐到了客厅暗影里。');
+      } else {
+        state.stats.humansSaved += 1;
+        // Apply entry gift perks immediately if applicable
+        if (v.template.perkType === 'foodGift') {
+          state.food += 2;
+          addLog('ok', v.template.name + '反手帮你将铁栓插紧，从大衣兜掏出 2 听午餐肉罐头放在餐桌上（口粮 +2）。');
+        } else if (v.template.perkType === 'supplyGift') {
+          state.food += 1;
+          state.power = Math.min(100, state.power + 15);
+          addLog('ok', v.template.name + '摘下执勤帽松了口气，取出 1 份压缩干粮与备用电池接上你的逆变器（口粮 +1，电力 +15%）。');
+        } else {
+          addLog('ok', v.template.name + '进屋后长舒一口气，主动搬过玄关矮凳帮你在门后顶住锁舌。');
+        }
+      }
+
+      finishCurrentVisitor();
+    }
+
+    function giveFoodAndDismiss() {
+      if (!state || state.phase !== 'night' || !state.visitorActive || !state.currentVisitor) return;
+      if (state.food <= 0) return;
+      const v = state.currentVisitor;
+      state.food -= 1;
+      SoundFX.playSwitch(420);
+
+      if (v.isMimic) {
+        state.stats.mimicsBlocked += 1;
+        addLog('event', '你从递物口塞出 1 听罐头让对方去别层暂避。门外那只手抓过铁罐捏得咯吱作响，终究没有砸门，转身下楼了。');
+      } else {
+        state.stats.humansRejected += 1;
+        addLog('event', '你递出 1 份口粮劝' + v.template.name + '回原楼层紧锁房门。对方道了声谢，揣紧罐头匆匆离去。');
+      }
+
+      finishCurrentVisitor();
+    }
+
+    function rejectVisitorHard() {
+      if (!state || state.phase !== 'night' || !state.visitorActive || !state.currentVisitor) return;
+      const v = state.currentVisitor;
+      SoundFX.playBolt(false);
+
+      if (v.isMimic) {
+        state.stats.mimicsBlocked += 1;
+        if (v.violent) {
+          const companionMitigation = state.roommates.some(function (r) { return !r.isMimic; }) ? 6 : 0;
+          const dmg = Math.max(8, 18 - companionMitigation);
+          state.door -= dmg;
+          state.sanity -= 4;
+          SoundFX.playKnock(true);
+          triggerShake();
+          addLog('warn', '门外的「' + v.template.name + '」嗓音骤然变调，用肩膀狠撞了三下防盗门（门锁耐久 -' + dmg + '%），随后贴着墙根滑入黑暗。');
+        } else {
+          SoundFX.playEerieSting();
+          addLog('event', '铁栓落锁声响起后，门外的人在猫眼跟前静静盯了十秒钟，一声不吭退回阴影里。');
+        }
+      } else {
+        state.stats.humansRejected += 1;
+        state.sanity -= 6;
+        addLog('warn', '你隔门严词回绝了' + v.template.name + '。门外传来压抑的叹息与远去的脚步声，五分钟后楼下隐约响起一声闷响（理智 -6）。');
+      }
+
+      clampStats();
+      if (checkFatalFailure()) return;
+      finishCurrentVisitor();
+    }
+
+    // =========================================================================
+    // 6. OVERNIGHT RESOLUTION & DAYTIME ACTIONS
+    // =========================================================================
+    function resolveOvernightTransition() {
+      const realCompanions = state.roommates.filter(function (r) { return !r.isMimic; });
+      const insideMimics = state.roommates.filter(function (r) { return r.isMimic; });
+
+      // 1. Check Solo Night Penalty (no real human AND no mimic, i.e., totally alone)
+      if (state.roommates.length === 0) {
+        const soloDmg = 32;
+        state.door -= soloDmg;
+        state.sanity -= 12;
+        SoundFX.playKnock(true);
+        triggerShake();
+        addLog('warn', '【凌晨三点 · 独处撬门】整夜 704 室只有你一人！门外聚集了数道黑影轮番撬动防盗门胶条，门锁耐久暴跌 -' + soloDmg + '%，理智 -12！');
+      } else if (insideMimics.length === 0 && realCompanions.length > 0) {
+        addLog('ok', '【破晓清点】后半夜门把手被人试探拧动数次，屋内同伴轮流值守顶门，平安熬到天亮。');
+      }
+
+      // 2. Check Mimic Inside 704!
+      if (insideMimics.length > 0) {
+        SoundFX.playEerieSting();
+        triggerShake();
+        if (realCompanions.length > 0) {
+          // Mimic ambushes one real companion during 04:00 AM blackout!
+          const victim = realCompanions[0];
+          state.roommates = state.roommates.filter(function (r) { return r.uid !== victim.uid; });
+          state.sanity -= 24;
+          state.door -= 12;
+          addLog('warn', '【凌晨惨案】04:15 客厅传来重物闷响！天亮时「' + victim.template.name + '」倒在阳台门边失去了生息，防盗链却完好无损。屋里留宿的人之中混进了伪人（理智 -24，门锁 -12%）！');
+        } else {
+          // Only player + mimic(s) inside! Direct stranglehold!
+          if (state.door > 40 && state.sanity > 40) {
+            // Barely fight it off once, mimic flees smashing door
+            const culprit = insideMimics[0];
+            state.roommates = state.roommates.filter(function (r) { return r.uid !== culprit.uid; });
+            state.door -= 35;
+            state.sanity -= 35;
+            addLog('warn', '【死里逃生】半夜一双冰冷的手掐住你的脖颈！你抓起桌上的不锈钢保温壶猛砸「' + culprit.template.name + '」下颌，它撞裂防盗门内锁夺路逃向步梯（门锁 -35%，理智 -35）！');
+          } else {
+            state.sanity = 0;
+            clampStats();
+            triggerEnding(
+              'bad_inside',
+              '结局 · 鸠占鹊巢',
+              '凌晨四点，你在睡梦中听见客厅传来关节错位的脆响。你亲手放进 704 室的“邻居”站在卧室床头，借着窗外白雾的微光低头打量着你。\n\n次日清晨，704 室的猫眼后换了一双从不眨眼的眼睛。'
+            );
+            return;
+          }
+        }
+      }
+
+      clampStats();
+      if (checkFatalFailure()) return;
+
+      // 3. Check Victory after Night 5!
+      if (state.day >= MAX_DAYS) {
+        const remainingMimics = state.roommates.filter(function (r) { return r.isMimic; });
+        if (remainingMimics.length > 0) {
+          triggerEnding(
+            'mixed_infiltrated',
+            '结局 · 同车异类',
+            '第 6 日清晨 06:00，楼下响起防化转运车的气喇叭声。你带着屋内的留宿者冲下步梯登车撤离。\n\n车厢封闭后，随车军医的紫外检疫灯扫过你身旁的同伴，警报器骤然凄厉长鸣。你活过了五夜封控，却把伪装的模仿者带上了撤离车。'
+          );
+        } else if (state.roommates.length >= 2) {
+          saveBestRecord('全员生还 (' + (1 + state.roommates.length) + '人登车)');
+          triggerEnding(
+            'true_win',
+            '圆满结局 · 破雾同行',
+            '第 6 日清晨 06:00，橙黄色破雾车灯刺穿桦林新村的浓雾。你拉开发烫变形的 704 防盗门，与屋内并肩守夜的 ' + state.roommates.length + ' 名真邻居一同通过检疫通道登上转运车。\n\n无一潜伏者混入，704 室的灯光守到了最后一刻。'
+          );
+        } else {
+          saveBestRecord('成功撤离 (' + (1 + state.roommates.length) + '人生还)');
+          triggerEnding(
+            'solo_win',
+            '生还结局 · 孤灯余生',
+            '第 6 日清晨 06:00，防化救援队的敲门声终于响起。满目疮痍的 704 防盗门后，你攥着耗尽电量的手电筒通过了活体检疫。\n\n回望七楼昏暗的步梯，那些曾被拒之门外的脚步声留在了寒冬白雾里。'
+          );
+        }
+        return;
+      }
+
+      // 4. Advance to Next Day Daytime Shelter Phase
+      state.day += 1;
+      state.phase = 'day';
+      state.visitorIdx = 0;
+
+      // Consume overnight rations
+      const totalMouths = 1 + state.roommates.length;
+      const hasRationSaver = state.roommates.some(function (r) { return !r.isMimic && r.template.perkType === 'rationSave'; });
+      const neededFood = Math.max(1, totalMouths - (hasRationSaver ? 1 : 0));
+
+      if (state.food >= neededFood) {
+        state.food -= neededFood;
+        addLog('event', '清晨分食早饭：全屋 ' + totalMouths + ' 人共消耗 ' + neededFood + ' 份口粮' + (hasRationSaver ? '（孙姨精打细算省下1份）' : '') + '。');
+      } else {
+        const deficit = neededFood - state.food;
+        state.food = 0;
+        const hungerHit = deficit * 10;
+        state.sanity -= hungerHit;
+        addLog('warn', '口粮见底！全屋挨饿熬过清晨，饥寒交迫导致理智下降 -' + hungerHit + '。');
+      }
+
+      if (checkFatalFailure()) return;
+
+      // Calculate AP for daytime (base 3, +1 if >=2 real companions)
+      const validHelpers = state.roommates.filter(function (r) { return !r.isMimic; }).length;
+      state.ap = validHelpers >= 2 ? 4 : 3;
+
+      // Broadcast new rule
+      const newRule = BROADCAST_RULES.find(function (r) { return r.day === state.day; });
+      if (newRule) {
+        addLog('radio', '【FM 94.8 破晓通报】已抄录《' + newRule.title + '》，可在右侧守则栏查阅。');
+      }
+
+      renderAllUI();
+    }
+
+    function checkFatalFailure() {
+      if (state.door <= 0) {
+        triggerEnding(
+          'bad_door',
+          '结局 · 铁门失守',
+          '伴随着刺耳的金属撕裂声，704 室变形的防盗门锁舌彻底崩断。楼道寒雾顺着敞开的门框倒灌进玄关，三道高矮不一的影子跨过了门垫。'
+        );
+        return true;
+      }
+      if (state.sanity <= 0) {
+        triggerEnding(
+          'bad_sanity',
+          '结局 · 听觉失真',
+          '连续数夜的高压与寒冷击垮了你的神经。耳鸣声中，你觉得门外每一个敲门声都像阔别多年的家人，恍惚间伸手拧开了所有反锁插销。'
+        );
+        return true;
+      }
+      return false;
+    }
+
+    function triggerEnding(code, title, desc) {
+      state.phase = 'gameover';
+      const modal = document.getElementById('endingModal');
+      const badge = document.getElementById('endingBadge');
+      document.getElementById('endingTitle').textContent = title;
+      document.getElementById('endingBody').textContent = desc;
+
+      const isWin = code.indexOf('win') !== -1;
+      badge.textContent = isWin ? '成功生还档案' : '封控失联档案';
+      badge.className = 'mono text-[11px] inline-block px-2 py-0.5 rounded border ' +
+        (isWin ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' : 'bg-rose-500/20 text-rose-300 border-rose-500/40');
+
+      document.getElementById('endingStatsBox').innerHTML =
+        '<div>坚守天数：<span class="text-white font-bold">' + state.day + ' / ' + MAX_DAYS + '</span></div>' +
+        '<div>收留真邻居：<span class="text-emerald-300 font-bold">' + state.stats.humansSaved + ' 人</span></div>' +
+        '<div>拦截伪人：<span class="text-amber-300 font-bold">' + state.stats.mimicsBlocked + ' 次</span></div>' +
+        '<div>误放伪人：<span class="text-rose-300 font-bold">' + state.stats.mimicsLetIn + ' 次</span></div>';
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      renderAllUI();
+    }
+
+    // Daytime actions
+    function doDayRepair() {
+      if (!state || state.phase !== 'day' || state.ap <= 0) return;
+      state.ap -= 1;
+      const bonus = state.roommates.some(function (r) { return !r.isMimic && r.template.perkType === 'repair'; }) ? 10 : 0;
+      const gain = 24 + bonus;
+      state.door = Math.min(100, state.door + gain);
+      SoundFX.playBolt(false);
+      addLog('ok', '白昼加固门框插销与合页，门锁耐久恢复 +' + gain + '%' + (bonus ? '（含同伴木工焊工加成）' : '') + '。');
+      renderAllUI();
+    }
+
+    function doDayCharge() {
+      if (!state || state.phase !== 'day' || state.ap <= 0) return;
+      state.ap -= 1;
+      const bonus = state.roommates.some(function (r) { return !r.isMimic && r.template.perkType === 'charge'; }) ? 12 : 0;
+      const gain = 28 + bonus;
+      state.power = Math.min(100, state.power + gain);
+      SoundFX.playSwitch(640);
+      addLog('ok', '轮流摇动磁电机给蓄电池补电，电力恢复 +' + gain + '%' + (bonus ? '（含电工/技术加成）' : '') + '。');
+      renderAllUI();
+    }
+
+    function doDayScavenge() {
+      if (!state || state.phase !== 'day' || state.ap <= 0) return;
+      state.ap -= 1;
+      const bonusFood = state.roommates.some(function (r) { return !r.isMimic && r.template.perkType === 'scavenge'; }) ? 1 : 0;
+      const foundFood = (Math.random() < 0.65 ? 2 : 1) + bonusFood;
+      const foundPower = Math.random() < 0.5 ? 10 : 0;
+      state.food += foundFood;
+      state.power = Math.min(100, state.power + foundPower);
+      state.sanity -= 5;
+      SoundFX.playSwitch(480);
+      addLog('ok', '轻手轻脚翻找七楼水表间储物柜，找回 ' + foundFood + ' 份罐头' + (foundPower ? ('与 +' + foundPower + '% 余电') : '') + '（紧绷耗损理智 -5）。');
+      if (checkFatalFailure()) return;
+      renderAllUI();
+    }
+
+    function doDayRest() {
+      if (!state || state.phase !== 'day' || state.ap <= 0 || state.food <= 0) return;
+      state.ap -= 1;
+      state.food -= 1;
+      const bonus = state.roommates.some(function (r) { return !r.isMimic && r.template.perkType === 'sanity'; }) ? 10 : 0;
+      const gain = 22 + bonus;
+      state.sanity = Math.min(100, state.sanity + gain);
+      SoundFX.playSwitch(580);
+      addLog('ok', '用卡式炉煮了一锅热汤分食，紧绷的神经缓和下来，理智恢复 +' + gain + '。');
+      renderAllUI();
+    }
+
+    function recheckRoommate(index) {
+      if (!state || state.phase !== 'day' || state.ap <= 0 || state.power < 5) return;
+      const rm = state.roommates[index];
+      if (!rm || rm.reinspectedInRoom) return;
+
+      state.ap -= 1;
+      state.power -= 5;
+      rm.reinspectedInRoom = true;
+
+      if (rm.isMimic) {
+        SoundFX.playEerieSting();
+        addLog('warn', '【屋内深度复检】你将紫外灯贴近「' + rm.template.name + '」耳后，青绿色皮缝清晰浮现，心率死卡在机械节拍！必须立刻将其驱逐！');
+      } else {
+        SoundFX.playScanBeep(false);
+        addLog('ok', '【屋内深度复检】全面核查了「' + rm.template.name + '」的瞳孔、齿列与紫外表皮，确认为正常人类邻居。');
+      }
+      renderAllUI();
+    }
+
+    function evictRoommate(index) {
+      if (!state || state.phase !== 'day' || state.ap <= 0) return;
+      const rm = state.roommates[index];
+      if (!rm) return;
+
+      state.ap -= 1;
+      state.roommates.splice(index, 1);
+      SoundFX.playBolt(false);
+
+      if (rm.isMimic) {
+        state.stats.mimicsBlocked += 1;
+        state.sanity = Math.min(100, state.sanity + 12);
+        addLog('ok', '【清除隐患】你抄起防暴钢叉将潜伏的「' + rm.template.name + '」逼出 704 室反锁铁门！门外传来非人的嘶哑抓挠声（理智 +12）。');
+      } else {
+        state.sanity -= 16;
+        addLog('warn', '你将「' + rm.template.name + '」强行赶出了防盗门。对方红着眼眶抱紧衣服走下浓雾弥漫的楼梯，屋内气氛降至冰点（理智 -16）。');
+        if (checkFatalFailure()) return;
+      }
+      renderAllUI();
+    }
+
+    function startNightWatch() {
+      if (!state || state.phase !== 'day') return;
+      state.phase = 'night';
+      state.visitorIdx = 0;
+      state.visitorActive = false;
+      state.lightMode = 'natural';
+      SoundFX.playBolt(false);
+      addLog('event', '第 ' + state.day + ' 夜降临。防盗链重新挂紧，门外步梯再次陷入阴冷的寂静。');
+      renderAllUI();
+    }
+
+    // =========================================================================
+    // 7. PEEPHOLE CANVAS & ECG OSCILLOSCOPE RENDERER
+    // =========================================================================
+    const peepCanvas = document.getElementById('peepholeCanvas');
+    const pCtx = peepCanvas.getContext('2d');
+    const ecgCanvas = document.getElementById('ecgCanvas');
+    const eCtx = ecgCanvas.getContext('2d');
+
+    let animFrameId = null;
+    let tickCount = 0;
+    let pupilHoldFrames = 0;
+    let uvHoldFrames = 0;
+
+    function updateCanvasPointer(clientX, clientY) {
+      const rect = peepCanvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const scaleX = peepCanvas.width / rect.width;
+      const scaleY = peepCanvas.height / rect.height;
+      state.pointer.x = Math.max(0, Math.min(400, (clientX - rect.left) * scaleX));
+      state.pointer.y = Math.max(0, Math.min(400, (clientY - rect.top) * scaleY));
+      state.pointer.active = true;
+    }
+
+    function drawHallwayBackground(ctx, isDay) {
+      // Base corridor wall
+      const grad = ctx.createLinearGradient(0, 0, 0, 400);
+      if (isDay) {
+        grad.addColorStop(0, '#2a353d');
+        grad.addColorStop(0.55, '#1d262d');
+        grad.addColorStop(1, '#101519');
+      } else {
+        const flicker = (Math.sin(tickCount * 0.07) > 0.92 && Math.random() < 0.35) ? 0.65 : 1.0;
+        grad.addColorStop(0, flicker < 1 ? '#171510' : '#262117');
+        grad.addColorStop(0.55, '#14171a');
+        grad.addColorStop(1, '#090b0d');
+      }
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 400, 400);
+
+      // Old painted dado rail (greenish-grey half wall common in Chinese walk-ups)
+      ctx.fillStyle = isDay ? '#1b2926' : '#151f1c';
+      ctx.fillRect(0, 225, 400, 175);
+      ctx.fillStyle = '#33423e';
+      ctx.fillRect(0, 223, 400, 3);
+
+      // Opposite apartment door 702/703 silhouette
+      ctx.fillStyle = isDay ? '#222b33' : '#161b20';
+      ctx.fillRect(142, 92, 116, 195);
+      ctx.strokeStyle = '#303b46';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(142, 92, 116, 195);
+
+      // Door number plate across hall
+      ctx.fillStyle = '#3d4c59';
+      ctx.fillRect(184, 120, 32, 14);
+      ctx.fillStyle = '#b9c4cf';
+      ctx.font = 'bold 9px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('702', 200, 130);
+
+      // Ceiling corridor bulb glow
+      if (!isDay) {
+        const bulbGlow = ctx.createRadialGradient(200, 36, 4, 200, 36, 145);
+        bulbGlow.addColorStop(0, 'rgba(245, 195, 105, 0.38)');
+        bulbGlow.addColorStop(1, 'rgba(245, 195, 105, 0)');
+        ctx.fillStyle = bulbGlow;
+        ctx.fillRect(0, 0, 400, 220);
+      } else {
+        // Foggy stairwell window shaft
+        const fogGlow = ctx.createRadialGradient(75, 110, 10, 75, 110, 140);
+        fogGlow.addColorStop(0, 'rgba(205, 225, 238, 0.28)');
+        fogGlow.addColorStop(1, 'rgba(205, 225, 238, 0)');
+        ctx.fillStyle = fogGlow;
+        ctx.fillRect(0, 0, 260, 260);
+      }
+    }
+
+    function drawVisitorPortrait(ctx, v) {
+      const t = v.template;
+      const breath = v.flaws.roboticPulse ? 0 : Math.sin(tickCount * 0.055) * 2.2;
+      const sway = v.isMimic ? Math.sin(tickCount * 0.023) * 1.8 : 0;
+      const cx = 200 + sway;
+      const cy = 205 + breath;
+
+      // Check traits visibility (if missingTrait flaw is active, omit mole/glasses/hearingAid!)
+      const hideTrait = !!v.flaws.missingTrait;
+
+      // Shoulders / Coat
+      ctx.fillStyle = t.coat;
+      ctx.beginPath();
+      ctx.moveTo(cx - 118, 400);
+      ctx.quadraticCurveTo(cx - 108, cy + 78, cx - 42, cy + 68);
+      ctx.lineTo(cx + 42, cy + 68);
+      ctx.quadraticCurveTo(cx + 108, cy + 78, cx + 118, 400);
+      ctx.closePath();
+      ctx.fill();
+
+      // Collar
+      ctx.fillStyle = '#181e24';
+      ctx.beginPath();
+      ctx.moveTo(cx - 44, cy + 68);
+      ctx.lineTo(cx, cy + 98);
+      ctx.lineTo(cx + 44, cy + 68);
+      ctx.closePath();
+      ctx.fill();
+
+      // Scarf for Zhou Xiaoyu
+      if (t.id === 'zhou_502') {
+        ctx.fillStyle = '#6e232a';
+        ctx.fillRect(cx - 48, cy + 56, 96, 24);
+      }
+
+      // Neck
+      ctx.fillStyle = t.skin;
+      ctx.fillRect(cx - 24, cy + 36, 48, 38);
+
+      // Ears
+      ctx.fillStyle = t.skin;
+      ctx.beginPath();
+      ctx.ellipse(cx - 64, cy - 4, 9, 17, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx + 64, cy - 4, 9, 17, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Hearing aid or earring (unless missingTrait!)
+      if (!hideTrait && t.hearingAid === 'left') {
+        // Viewer's right or character's left ear (character's left ear = viewer's right side cx + 65)
+        ctx.fillStyle = '#e5d5b5';
+        ctx.beginPath();
+        ctx.arc(cx + 65, cy - 2, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (hideTrait && t.hearingAid === 'left') {
+        // Put on wrong ear or omit
+      }
+
+      if (!hideTrait && t.mole === 'rightEarRing') {
+        // Character's right ear = viewer's left side cx - 65
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(cx - 66, cy + 10, 4.5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Head contour
+      ctx.fillStyle = t.skin;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy - 10, 62, 74, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Subtle cheek shading
+      const faceShade = ctx.createRadialGradient(cx, cy - 18, 18, cx, cy - 8, 76);
+      faceShade.addColorStop(0, 'rgba(0,0,0,0)');
+      faceShade.addColorStop(1, 'rgba(15, 18, 22, 0.34)');
+      ctx.fillStyle = faceShade;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy - 10, 62, 74, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Hair / Cap
+      ctx.fillStyle = t.hair;
+      if (t.hairStyle === 'cap') {
+        ctx.fillStyle = '#1b3147';
+        ctx.beginPath();
+        ctx.arc(cx, cy - 32, 64, Math.PI, 0);
+        ctx.fill();
+        ctx.fillStyle = '#122232';
+        ctx.beginPath();
+        ctx.ellipse(cx, cy - 32, 68, 14, 0, Math.PI, 0, true);
+        ctx.fill();
+      } else if (t.hairStyle === 'bun') {
+        ctx.beginPath();
+        ctx.arc(cx, cy - 78, 22, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(cx, cy - 24, 64, Math.PI * 1.06, Math.PI * -0.06);
+        ctx.fill();
+      } else if (t.hairStyle === 'bob') {
+        ctx.beginPath();
+        ctx.arc(cx, cy - 20, 66, Math.PI * 0.92, Math.PI * 0.08);
+        ctx.fill();
+        ctx.fillRect(cx - 66, cy - 26, 15, 58);
+        ctx.fillRect(cx + 51, cy - 26, 15, 58);
+      } else {
+        ctx.beginPath();
+        ctx.arc(cx, cy - 26, 63, Math.PI * 1.04, Math.PI * -0.04);
+        ctx.fill();
+      }
+
+      // Eyebrows
+      ctx.strokeStyle = '#231f1d';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(cx - 40, cy - 24);
+      ctx.quadraticCurveTo(cx - 26, cy - 30, cx - 12, cy - 25);
+      ctx.moveTo(cx + 12, cy - 25);
+      ctx.quadraticCurveTo(cx + 26, cy - 30, cx + 40, cy - 24);
+      ctx.stroke();
+
+      // Facial Moles / Scars (respecting missingTrait flaw!)
+      if (!hideTrait) {
+        if (t.mole === 'rightBrow') {
+          // Character's right brow = viewer's left side cx - 42
+          ctx.fillStyle = '#1b1615';
+          ctx.beginPath();
+          ctx.arc(cx - 42, cy - 22, 2.6, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (t.mole === 'leftEye') {
+          // Character's left eye = viewer's right side cx + 32
+          ctx.fillStyle = '#1b1615';
+          ctx.beginPath();
+          ctx.arc(cx + 33, cy + 2, 2.3, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (t.mole === 'noseLeft') {
+          ctx.fillStyle = '#1b1615';
+          ctx.beginPath();
+          ctx.arc(cx + 10, cy + 12, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (t.mole === 'leftScar') {
+          ctx.strokeStyle = '#8d5b52';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(cx + 26, cy + 8);
+          ctx.lineTo(cx + 40, cy + 24);
+          ctx.stroke();
+        }
+      }
+
+      // Eyes & Dynamic Flashlight Pupil Constriction!
+      const leftEyePos = { x: cx - 26, y: cy - 10 };
+      const rightEyePos = { x: cx + 26, y: cy - 10 };
+
+      const distL = Math.hypot(state.pointer.x - leftEyePos.x, state.pointer.y - leftEyePos.y);
+      const distR = Math.hypot(state.pointer.x - rightEyePos.x, state.pointer.y - rightEyePos.y);
+      const flashOnEyes = state.lightMode === 'flash' && (distL < 58 || distR < 58);
+
+      if (flashOnEyes) {
+        pupilHoldFrames += 1;
+        if (pupilHoldFrames === 28 && !v.pupilTested) {
+          v.pupilTested = true;
+          SoundFX.playScanBeep(v.flaws.pupilRigid);
+          addLog('forensic', v.flaws.pupilRigid
+            ? '【强光测瞳】光斑直射眼底：对方瞳孔毫无收缩迹象，中央呈僵直竖裂！'
+            : '【强光测瞳】强光扫过眼底：对方畏光眨眼，双侧瞳孔迅速收缩。');
+          renderEvidenceChecklist();
+        }
+      } else {
+        pupilHoldFrames = Math.max(0, pupilHoldFrames - 1);
+      }
+
+      // Blink logic (mimics with rigid pupils rarely blink)
+      const isBlinking = !v.flaws.pupilRigid && (tickCount % 210 > 203);
+
+      [leftEyePos, rightEyePos].forEach(function (ep) {
+        if (isBlinking) {
+          ctx.strokeStyle = '#261f1b';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(ep.x - 12, ep.y);
+          ctx.lineTo(ep.x + 12, ep.y);
+          ctx.stroke();
+          return;
+        }
+
+        // Sclera
+        ctx.fillStyle = v.flaws.pupilRigid ? '#d8d2c5' : '#eceae4';
+        ctx.beginPath();
+        ctx.ellipse(ep.x, ep.y, 12.5, 7.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Iris
+        ctx.fillStyle = '#36261c';
+        ctx.beginPath();
+        ctx.arc(ep.x, ep.y, 6.8, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Pupil
+        ctx.fillStyle = '#070809';
+        if (v.flaws.pupilRigid) {
+          if (flashOnEyes) {
+            // Eerie vertical slit under bright light
+            ctx.beginPath();
+            ctx.ellipse(ep.x, ep.y, 1.7, 6.2, 0, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.beginPath();
+            ctx.arc(ep.x, ep.y, 5.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else {
+          const pr = flashOnEyes ? 2.1 : 4.3;
+          ctx.beginPath();
+          ctx.arc(ep.x, ep.y, pr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Specular highlight
+        ctx.fillStyle = 'rgba(255,255,255,0.65)';
+        ctx.beginPath();
+        ctx.arc(ep.x - 2.5, ep.y - 2.2, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Glasses (unless missingTrait omitted them!)
+      if (!hideTrait && t.glasses) {
+        ctx.strokeStyle = t.glasses === 'rect' ? '#171a1e' : '#8c7853';
+        ctx.lineWidth = t.glasses === 'rect' ? 2.6 : 1.8;
+        if (t.glasses === 'rect') {
+          ctx.strokeRect(cx - 43, cy - 20, 32, 20);
+          ctx.strokeRect(cx + 11, cy - 20, 32, 20);
+        } else {
+          ctx.beginPath();
+          ctx.arc(cx - 26, cy - 10, 15, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(cx + 26, cy - 10, 15, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.moveTo(cx - 11, cy - 11);
+        ctx.lineTo(cx + 11, cy - 11);
+        ctx.stroke();
+      }
+
+      // Nose
+      ctx.strokeStyle = 'rgba(55, 38, 28, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 8);
+      ctx.lineTo(cx - 4, cy + 14);
+      ctx.lineTo(cx + 5, cy + 16);
+      ctx.stroke();
+
+      // Mouth & Teeth Inspection
+      if (v.mouthOpenTimer > 0) {
+        v.mouthOpenTimer -= 1;
+        // Open mouth cavity
+        ctx.fillStyle = v.flaws.doubleTeeth ? '#220b12' : '#3d181c';
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + 36, 20, 13, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (v.flaws.doubleTeeth) {
+          // Crowded double-row sharp teeth
+          ctx.fillStyle = '#ded8c8';
+          for (let i = -15; i <= 15; i += 4) {
+            ctx.beginPath();
+            ctx.moveTo(cx + i - 2, cy + 25);
+            ctx.lineTo(cx + i, cy + 32);
+            ctx.lineTo(cx + i + 2, cy + 25);
+            ctx.fill();
+            // Second inner row!
+            ctx.fillStyle = '#bfb6a2';
+            ctx.beginPath();
+            ctx.moveTo(cx + i - 1.5, cy + 29);
+            ctx.lineTo(cx + i + 0.5, cy + 35);
+            ctx.lineTo(cx + i + 2, cy + 29);
+            ctx.fill();
+            ctx.fillStyle = '#ded8c8';
+          }
+          for (let i = -14; i <= 14; i += 4) {
+            ctx.beginPath();
+            ctx.moveTo(cx + i - 2, cy + 47);
+            ctx.lineTo(cx + i, cy + 40);
+            ctx.lineTo(cx + i + 2, cy + 47);
+            ctx.fill();
+          }
+        } else {
+          // Clean normal human teeth row
+          ctx.fillStyle = '#ece9e1';
+          ctx.fillRect(cx - 13, cy + 25, 26, 5);
+          ctx.fillRect(cx - 12, cy + 42, 24, 4);
+        }
+      } else {
+        ctx.strokeStyle = '#4a2e2b';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(cx - 15, cy + 34);
+        ctx.quadraticCurveTo(cx, cy + 36, cx + 15, cy + 34);
+        ctx.stroke();
+      }
+
+      // UV Fluorescent Suture Layer (ONLY visible inside 365nm UV beam!)
+      if (state.lightMode === 'uv') {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(state.pointer.x, state.pointer.y, 68, 0, Math.PI * 2);
+        ctx.clip();
+
+        // Purple UV tint over skin
+        ctx.fillStyle = 'rgba(124, 58, 237, 0.24)';
+        ctx.fillRect(0, 0, 400, 400);
+
+        const seamCenter = { x: cx - 22, y: cy + 50 };
+        const uvDist = Math.hypot(state.pointer.x - seamCenter.x, state.pointer.y - seamCenter.y);
+
+        if (v.flaws.uvSeam) {
+          // Glowing cyan-green subcutaneous suture lines along neck & temple!
+          ctx.strokeStyle = '#34f5c5';
+          ctx.shadowColor = '#10b981';
+          ctx.shadowBlur = 8;
+          ctx.lineWidth = 2.2;
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath();
+          ctx.moveTo(cx - 34, cy + 34);
+          ctx.quadraticCurveTo(cx - 10, cy + 58, cx + 32, cy + 44);
+          ctx.stroke();
+
+          // Forehead hairline seam
+          ctx.beginPath();
+          ctx.moveTo(cx - 42, cy - 48);
+          ctx.quadraticCurveTo(cx, cy - 58, cx + 42, cy - 46);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.shadowBlur = 0;
+
+          if (uvDist < 72) {
+            uvHoldFrames += 1;
+            if (uvHoldFrames === 22 && !v.uvSwept) {
+              v.uvSwept = true;
+              SoundFX.playEerieSting();
+              addLog('forensic', '【365nm紫外显影】紫光扫过颈侧与发际线：皮下浮现出清晰的青绿色缝合荧光线！');
+              renderEvidenceChecklist();
+            }
+          }
+        } else {
+          if (uvDist < 68) {
+            uvHoldFrames += 1;
+            if (uvHoldFrames === 32 && !v.uvSwept) {
+              v.uvSwept = true;
+              SoundFX.playScanBeep(false);
+              addLog('forensic', '【365nm紫外显影】紫光仔细扫过颈部与面颊：皮肤纹路自然，无荧光接缝。');
+              renderEvidenceChecklist();
+            }
+          }
+        }
+        ctx.restore();
+      } else {
+        uvHoldFrames = 0;
+      }
+    }
+
+    function drawOpticsOverlay(ctx) {
+      const px = state.pointer.x;
+      const py = state.pointer.y;
+
+      if (state.phase === 'night' && state.visitorActive) {
+        if (state.lightMode === 'flash') {
+          // Darken outside beam, brighten inside beam
+          const beam = ctx.createRadialGradient(px, py, 12, px, py, 95);
+          beam.addColorStop(0, 'rgba(255, 248, 220, 0.36)');
+          beam.addColorStop(0.55, 'rgba(255, 238, 185, 0.12)');
+          beam.addColorStop(1, 'rgba(5, 7, 10, 0.62)');
+          ctx.fillStyle = beam;
+          ctx.fillRect(0, 0, 400, 400);
+        } else if (state.lightMode === 'uv') {
+          const uvBeam = ctx.createRadialGradient(px, py, 10, px, py, 82);
+          uvBeam.addColorStop(0, 'rgba(139, 92, 246, 0.35)');
+          uvBeam.addColorStop(0.7, 'rgba(91, 33, 182, 0.18)');
+          uvBeam.addColorStop(1, 'rgba(6, 5, 14, 0.72)');
+          ctx.fillStyle = uvBeam;
+          ctx.fillRect(0, 0, 400, 400);
+
+          ctx.strokeStyle = 'rgba(167, 139, 250, 0.55)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(px, py, 68, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+
+      // Fisheye Peephole Vignette
+      const vig = ctx.createRadialGradient(200, 200, 115, 200, 200, 202);
+      vig.addColorStop(0, 'rgba(0,0,0,0)');
+      vig.addColorStop(0.78, 'rgba(0,0,0,0.28)');
+      vig.addColorStop(0.95, 'rgba(0,0,0,0.82)');
+      vig.addColorStop(1, '#040608');
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, 400, 400);
+
+      // Subtle low-sanity visual static
+      if (state && state.sanity < 45) {
+        const dots = Math.floor((45 - state.sanity) * 1.8);
+        ctx.fillStyle = 'rgba(220, 230, 240, 0.14)';
+        for (let i = 0; i < dots; i++) {
+          ctx.fillRect(Math.random() * 400, Math.random() * 400, 2, 2);
+        }
+      }
+
+      // Crosshair reticle
+      ctx.strokeStyle = 'rgba(220, 230, 240, 0.16)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(200, 200, 168, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    function drawECG() {
+      eCtx.fillStyle = '#080c0f';
+      eCtx.fillRect(0, 0, 200, 48);
+
+      // Grid lines
+      eCtx.strokeStyle = '#121d24';
+      eCtx.lineWidth = 1;
+      for (let x = 0; x < 200; x += 20) {
+        eCtx.beginPath();
+        eCtx.moveTo(x, 0);
+        eCtx.lineTo(x, 48);
+        eCtx.stroke();
+      }
+
+      const v = state && state.currentVisitor;
+      if (!v || !state.visitorActive || state.phase !== 'night' || !v.inspectedBio) {
+        eCtx.strokeStyle = '#293845';
+        eCtx.beginPath();
+        eCtx.moveTo(0, 24);
+        eCtx.lineTo(200, 24);
+        eCtx.stroke();
+        return;
+      }
+
+      eCtx.strokeStyle = v.flaws.roboticPulse ? '#f43f5e' : '#34d399';
+      eCtx.lineWidth = 1.6;
+      eCtx.beginPath();
+
+      for (let x = 0; x < 200; x++) {
+        const t = (x + tickCount * 1.8);
+        let y = 24;
+        if (v.flaws.roboticPulse) {
+          // Uncanny rigid square/triangle 60.0 bpm metronome wave
+          const m = t % 40;
+          if (m >= 18 && m < 22) y = 8;
+          else if (m >= 22 && m < 26) y = 38;
+          else y = 24;
+        } else {
+          // Organic P-QRS-T heartbeat with slight natural respiratory jitter
+          const period = Math.max(26, Math.round(2500 / v.baseBpm));
+          const m = t % period;
+          const jitter = Math.sin(t * 0.04) * 1.8;
+          if (m > 4 && m < 7) y = 21 + jitter;
+          else if (m >= 9 && m < 11) y = 28 + jitter;
+          else if (m >= 11 && m < 13.5) y = 6 + jitter;
+          else if (m >= 13.5 && m < 16) y = 37 + jitter;
+          else if (m >= 19 && m < 24) y = 19 + jitter;
+          else y = 24 + jitter;
+        }
+        if (x === 0) eCtx.moveTo(x, y);
+        else eCtx.lineTo(x, y);
+      }
+      eCtx.stroke();
+    }
+
+    function renderLoop() {
+      tickCount += 1;
+      if (state) {
+        const isDay = state.phase === 'day';
+        drawHallwayBackground(pCtx, isDay);
+        if (state.phase === 'night' && state.visitorActive && state.currentVisitor) {
+          drawVisitorPortrait(pCtx, state.currentVisitor);
+        }
+        drawOpticsOverlay(pCtx);
+        drawECG();
+
+        // Update digital clock every 30 frames
+        if (tickCount % 30 === 0) {
+          const sec = (10 + Math.floor(tickCount / 30)) % 60;
+          const min = (42 + Math.floor(tickCount / 1800)) % 60;
+          document.getElementById('clockReadout').textContent =
+            (state.phase === 'day' ? '13:' : '23:') +
+            String(min).padStart(2, '0') + ':' + String(sec).padStart(2, '0');
+        }
+      }
+      animFrameId = requestAnimationFrame(renderLoop);
+    }
+
+    // =========================================================================
+    // 8. EVENT LISTENERS & INITIALIZATION
+    // =========================================================================
+    function bindAllEvents() {
+      // Peephole pointer & touch
+      peepCanvas.addEventListener('mousemove', function (e) {
+        updateCanvasPointer(e.clientX, e.clientY);
+      });
+      peepCanvas.addEventListener('touchstart', function (e) {
+        if (e.touches && e.touches[0]) {
+          updateCanvasPointer(e.touches[0].clientX, e.touches[0].clientY);
+        }
+      }, { passive: true });
+      peepCanvas.addEventListener('touchmove', function (e) {
+        if (e.touches && e.touches[0]) {
+          e.preventDefault();
+          updateCanvasPointer(e.touches[0].clientX, e.touches[0].clientY);
+        }
+      }, { passive: false });
+
+      // Night controls
+      document.getElementById('btnAnswerKnock').addEventListener('click', answerKnock);
+      document.getElementById('btnLightNatural').addEventListener('click', function () { setLightMode('natural'); });
+      document.getElementById('btnLightFlash').addEventListener('click', function () { setLightMode('flash'); });
+      document.getElementById('btnLightUV').addEventListener('click', function () { setLightMode('uv'); });
+      document.getElementById('btnCheckTeeth').addEventListener('click', inspectTeeth);
+      document.getElementById('btnScanBio').addEventListener('click', scanBioMetrics);
+
+      document.getElementById('btnCheckIDCard').addEventListener('click', checkIDSlot);
+      document.getElementById('btnAskHome').addEventListener('click', function () { askQuestion('home'); });
+      document.getElementById('btnAskStairs').addEventListener('click', function () { askQuestion('stairs'); });
+      document.getElementById('btnAskReason').addEventListener('click', function () { askQuestion('reason'); });
+
+      document.getElementById('btnAllowIn').addEventListener('click', allowVisitorIn);
+      document.getElementById('btnGiveFoodLeave').addEventListener('click', giveFoodAndDismiss);
+      document.getElementById('btnRejectDoor').addEventListener('click', rejectVisitorHard);
+
+      // Daytime controls
+      document.getElementById('btnActRepair').addEventListener('click', doDayRepair);
+      document.getElementById('btnActCharge').addEventListener('click', doDayCharge);
+      document.getElementById('btnActScavenge').addEventListener('click', doDayScavenge);
+      document.getElementById('btnActRest').addEventListener('click', doDayRest);
+      document.getElementById('btnEnterNight').addEventListener('click', startNightWatch);
+
+      // Tabs
+      document.querySelectorAll('.tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          SoundFX.playSwitch(600);
+          switchTab(btn.getAttribute('data-tab'));
+        });
+      });
+      document.getElementById('btnJumpRegistry').addEventListener('click', function () {
+        SoundFX.playSwitch(600);
+        switchTab('registry');
+      });
+
+      // Registry search
+      document.getElementById('registrySearchInput').addEventListener('input', function (e) {
+        renderRegistryList(e.target.value);
+      });
+
+      // Delegated Roommate actions
+      document.getElementById('roommatesContainer').addEventListener('click', function (e) {
+        const recheckBtn = e.target.closest('[data-recheck]');
+        if (recheckBtn && !recheckBtn.disabled) {
+          recheckRoommate(parseInt(recheckBtn.getAttribute('data-recheck'), 10));
+          return;
+        }
+        const evictBtn = e.target.closest('[data-evict]');
+        if (evictBtn && !evictBtn.disabled) {
+          evictRoommate(parseInt(evictBtn.getAttribute('data-evict'), 10));
+        }
+      });
+
+      // Header & Modals
+      document.getElementById('btnAudioToggle').addEventListener('click', function () {
+        const isMuted = SoundFX.toggleMute();
+        document.getElementById('audioIcon').textContent = isMuted ? '🔇' : '🔊';
+        document.getElementById('audioLabel').textContent = isMuted ? '已静音' : '音效开';
+      });
+
+      const helpModal = document.getElementById('helpModal');
+      document.getElementById('btnHelpModal').addEventListener('click', function () {
+        helpModal.classList.remove('hidden');
+        helpModal.classList.add('flex');
+      });
+      function closeHelp() {
+        helpModal.classList.add('hidden');
+        helpModal.classList.remove('flex');
+      }
+      document.getElementById('btnCloseHelp').addEventListener('click', closeHelp);
+      document.getElementById('btnConfirmHelp').addEventListener('click', closeHelp);
+
+      document.getElementById('btnNewRun').addEventListener('click', function () {
+        SoundFX.playSwitch(480);
+        document.getElementById('endingModal').classList.add('hidden');
+        document.getElementById('endingModal').classList.remove('flex');
+        initNewGame();
+      });
+
+      document.getElementById('btnRestartFromEnding').addEventListener('click', function () {
+        SoundFX.playSwitch(480);
+        document.getElementById('endingModal').classList.add('hidden');
+        document.getElementById('endingModal').classList.remove('flex');
+        initNewGame();
+      });
+
+      // Keyboard shortcuts 1-5
+      window.addEventListener('keydown', function (e) {
+        if (e.target && e.target.tagName === 'INPUT') return;
+        if (!state || state.phase !== 'night' || !state.visitorActive) return;
+        if (e.key === '1') setLightMode('natural');
+        else if (e.key === '2') setLightMode('flash');
+        else if (e.key === '3') setLightMode('uv');
+        else if (e.key === '4') inspectTeeth();
+        else if (e.key === '5') scanBioMetrics();
+      });
+    }
+
+    window.addEventListener('load', function () {
+      bindAllEvents();
+      initNewGame();
+      if (animFrameId) cancelAnimationFrame(animFrameId);
+      animFrameId = requestAnimationFrame(renderLoop);
+    });
+  </script>
+</body>
+</html>

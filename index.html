@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hyna-hla · 游戏设计与 Web 3D 原型作品集</title>
+<style>
+  :root {
+    --bg: #0f1218;
+    --surface: #161b24;
+    --border: #252d3b;
+    --text: #e6edf3;
+    --muted: #9aa6b8;
+    --accent: #60a5fa;
+    --accent2: #2dd4bf;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif;
+    line-height: 1.6;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 56px 24px 80px; }
+  header { border-bottom: 1px solid var(--border); padding-bottom: 28px; margin-bottom: 40px; }
+  h1 { margin: 0 0 10px; font-size: clamp(28px, 4vw, 40px); letter-spacing: -0.02em; }
+  .lead { margin: 0; color: var(--muted); max-width: 68ch; font-size: 16px; }
+  h2 { margin: 40px 0 16px; font-size: 20px; color: var(--text); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 18px; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .tag { font-size: 12px; color: var(--accent2); font-weight: 600; }
+  .card h3 { margin: 0; font-size: 17px; }
+  .card p { margin: 0; font-size: 14px; color: var(--muted); flex: 1; }
+  .links { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 4px; font-size: 13px; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  a.muted-link { color: var(--muted); }
+  footer { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--border); color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Game Design &amp; Web Prototypes</h1>
+      <p class="lead">独立游戏系统设计、叙事潜行架构与单文件 Web / Three.js 可玩原型展示页。已剔除个人隐私信息与无关课程内容，适合直接部署在 GitHub Pages。</p>
+    </header>
+
+    <h2>核心主打项目</h2>
+    <div class="grid">
+      <div class="card">
+        <div class="tag">复杂系统 GDD · v18.0 原稿 + v20.2 摘要</div>
+        <h3>《薪火七号 (ARK-07: EMBER)》</h3>
+        <p>科幻多人联机撤离与实业博弈总案，含五大职业、双向好感中立主脑「启明」、声学地面材质与多轮红队/蒙特卡洛参数校准。</p>
+        <div class="links">
+          <a href="./projects/ark-07-ember/README.md">项目说明</a>
+          <a href="./projects/ark-07-ember/master-gdd-v18.0.md">GDD v18.0 全文</a>
+          <a href="./projects/ark-07-ember/v20.2-highlights.md">v20.2 演进</a>
+          <a href="./projects/ark-07-ember/index.html">在线试玩 Demo</a>
+        </div>
+      </div>
+      <div class="card">
+        <div class="tag">叙事潜行 · 三层解耦架构</div>
+        <h3>《正常工位》 (Normal Workstation)</h3>
+        <p>职场合规审批、桌下 ZK-7 语义逻辑总线布线与拆解桌面 UI 控件的 5 结局垂直切片设计，面向 Godot 4 平滑迁移。</p>
+        <div class="links">
+          <a href="./projects/normal-workstation/README.md">架构说明</a>
+          <a href="./projects/normal-workstation/index.html" class="muted-link">试玩入口 (需放入源码)</a>
+        </div>
+      </div>
+    </div>
+
+    <h2>Web / Three.js 网页小游戏原型合集（14 项，8 款可直接试玩）</h2>
+    <div class="grid">
+      
+        <div class="card">
+          <div class="tag">第一人称拆房增量循环</div>
+          <h3>《哐哐拆（SCRAPSCRAP）》Three.js 复刻</h3>
+          <p>按原版实机重构的第一人称双机械铁拳拆房增量游戏：200+ 独立模组化墙板、立柱、门与楼板受力坍塌，配合绿/红双压机与 `SCRAP OS` 星图连线技能树。</p>
+          <div class="links">
+            <a href="./games/scrapscrap-3d/README.md">说明文档</a>
+            <a href="./games/scrapscrap-3d/index.html" class="muted-link">试玩入口 (需放入源码)</a>
+          </div>
+        </div>
+        <div class="card">
+          <div class="tag">1987 年深夜办公室复刻与拓展</div>
+          <h3>《碎纸大师 400》</h3>
+          <p>还原翻牌备用金计数、温度倍率表盘与透明废纸仓堆积物理；拓展红头机密必毁、蓝章原件分类归档、除钉防卡纸、散热退纸与早 6:00 验收改造清单。使用绝对定位 + `visualViewport`/`ResizeObserver` 适配横竖屏。</p>
+          <div class="links">
+            <a href="./games/paper-shredder-400/README.md">说明文档</a>
+            <a href="./games/paper-shredder-400/index.html" class="muted-link">试玩入口 (需放入源码)</a>
+          </div>
+        </div>
+        <div class="card">
+          <div class="tag">单文件伪人封控生存</div>
+          <h3>《704室守夜人》</h3>
+          <p>结合猫眼多维核验（强光手电测瞳孔缩光、365nm 紫外灯扫颈侧荧光接缝）、《7号楼底档》钢印比对、白昼整备复检与 5 夜黎明撤离循环。</p>
+          <div class="links">
+            <a href="./games/room-704-nightwatch/README.md">说明文档</a>
+            <a href="./games/room-704-nightwatch/index.html">在线试玩</a>
+          </div>
+        </div>
+        <div class="card">
+          <div class="tag">3D 大地图阵营模拟与科技树</div>
+          <h3>《盗梦文明战纪》</h3>
+          <p>8–10 巨板超大地图、跨板 BFS 寻路、定时解锁秘境地块、按输出占比掉落奖励的中立巨兽、军/工/科三类特殊单位、三条科技树与可破坏/建造地形。</p>
+          <div class="links">
+            <a href="./games/inception-civ-3d/README.md">说明文档</a>
+            <a href="./games/inception-civ-3d/index.html" class="muted-link">试玩入口 (需放入源码)</a>
+          </div>
+        </div>
+        <div class="card">
+          <div class="tag">四区联动物理解压沙盒</div>
+          <h3>3D 解压沙盒原型</h3>
+          <p>`120m×120m` 十字大道布局，整合劈柴场（实时凸多边形切割与刚体接触）、麦田收割（2,800 株实例化麦秆）、老屋拆迁室与铁匠铺打铁，含磁吸金币与音高递增反馈。</p>
+          <div class="links">
+            <a href="./games/firewood-sandbox-3d/README.md">说明文档</a>
+            <a href="./games/firewood-sandbox-3d/index.html" class="muted-link">试玩入口 (需放入源码)</a>
+          </div>
+        </div>
+        <div class="card">
+          <div class="tag">单 WebGL 双视口背包合成</div>
+          <h3>《部落背包大作战 3D》复刻</h3>
+          <p>上半屏 3D 熔岩战场与自动迎击，下半屏 5×7 立体皮革背包拖拽旋转、二合一五阶进化与战斗实时充能进度遮罩。</p>
+          <div class="links">
+            <a href="./games/tribe-backpack-3d/README.md">说明文档</a>
+            <a href="./games/tribe-backpack-3d/index.html">在线试玩</a>
+          </div>
+        </div>
+        <div class="card">
+          <div class="tag">抛物线空投进化原型</div>
+          <h3>高空弹弓与年代进化 3D 复刻</h3>
+          <p>天台弹弓蓄力、抛物线瞄准、穿云穿过 `+100/-50 YEARS` 与进化门、7 阶炸弹形态进化及摩天楼群物理倒塌。</p>
+          <div class="links">
+            <a href="./games/slingshot-era-3d/README.md">说明文档</a>
+            <a href="./games/slingshot-era-3d/index.html">在线试玩</a>
+          </div>
+        </div>
+        <div class="card">
+          <div class="tag">机制反转手绘竞速新作</div>
+          <h3>《画腿狂飙 3D》</h3>
+          <p>底部画板手绘任意曲线实时挤出成 3D 旋转机械腿，与 AI 同屏竞速，途中可随时重画圆弧轮或长弯钩腿应对不同障碍地形。</p>
+          <div class="links">
+            <a href="./games/draw-legs-race-3d/README.md">说明文档</a>
+            <a href="./games/draw-legs-race-3d/index.html">在线试玩</a>
+          </div>
+        </div>
+        <div class="card">
+          <div class="tag">数字门增兵爽刷原型</div>
+          <h3>3D「数字门爆金巨兽」复刻</h3>
+          <p>左侧蓝/橙数字门走廊攒兵、右侧 `+99` 超级门，多层弹幕轰击受击实时剥落黄金豆的巨兽（含无尽模式）。</p>
+          <div class="links">
+            <a href="./games/number-gate-boss-3d/README.md">说明文档</a>
+            <a href="./games/number-gate-boss-3d/index.html" class="muted-link">试玩入口 (需放入源码)</a>
+          </div>
+        </div>
+        <div class="card">
+          <div class="tag">单文件 3D 爬塔竞速</div>
+          <h3>《弹射飞刀》（Bounce Knife Tower）</h3>
+          <p>趁彩球弹起、准星呈绿色时连续插刀垫脚竞速登顶，含滑动铁甲护板、无尽模式与金币皮肤工坊。</p>
+          <div class="links">
+            <a href="./games/bounce-knife-tower/README.md">说明文档</a>
+            <a href="./games/bounce-knife-tower/index.html">在线试玩</a>
+          </div>
+        </div>
+        <div class="card">
+          <div class="tag">Web 3D 自由视角靶场</div>
+          <h3>5×9 战术棋盘机甲炮塔原型</h3>
+          <p>面向短视频展示的高可读性明亮布光、重工机甲炮塔、头顶实时 3D 血条敌群与 360° 自由拖拽旋转/平移相机。</p>
+          <div class="links">
+            <a href="./games/mecha-turret-range-3d/README.md">说明文档</a>
+            <a href="./games/mecha-turret-range-3d/index.html" class="muted-link">试玩入口 (需放入源码)</a>
+          </div>
+        </div>
+        <div class="card">
+          <div class="tag">3D 物理元胞粉尘沙盒</div>
+          <h3>Powder Game 3D · 物理粉尘沙盒</h3>
+          <p>支持直线、矩形框、空心圆环与大圆印章自由手绘，含墙壁、玻璃、气泡、岩浆、土壤与生物物理反应，附气压风场可视化、撤销重做与本地存档。</p>
+          <div class="links">
+            <a href="./games/powder-game-3d/README.md">说明文档</a>
+            <a href="./games/powder-game-3d/index.html">在线试玩</a>
+          </div>
+        </div>
+        <div class="card">
+          <div class="tag">跑酷蓄弹 + 肉鸽守桥塔防</div>
+          <h3>《紫弹防线：冲坡蓄弹与尸潮守卫》</h3>
+          <p>开局滑板冲坡躲避酸液与电锯收集紫弹，进入守桥阶段配合紫能过载爆发、三选一空投改装（溅射、连锁紫电、穿透、冰缓）与无尽尸潮模式。</p>
+          <div class="links">
+            <a href="./games/purple-bullet-defense-3d/README.md">说明文档</a>
+            <a href="./games/purple-bullet-defense-3d/index.html">在线试玩</a>
+          </div>
+        </div>
+        <div class="card">
+          <div class="tag">3D 放置经营与伐木建造</div>
+          <h3>《疯狂林场 3D：开局一把锯 · 豪华版》</h3>
+          <p>连击砍树与金色神木悬赏，串联漂流水槽、极速排锯机、重卡车队、伐木机甲、家具深加工厂与远洋货运码头龙门吊，支持昼夜光影切换。</p>
+          <div class="links">
+            <a href="./games/crazy-lumber-3d/README.md">说明文档</a>
+            <a href="./games/crazy-lumber-3d/index.html">在线试玩</a>
+          </div>
+        </div>
+    </div>
+
+    <footer>
+      Copyright &copy; 2026 Hyna-hla · MIT License
+    </footer>
+  </div>
+</body>
+</html>

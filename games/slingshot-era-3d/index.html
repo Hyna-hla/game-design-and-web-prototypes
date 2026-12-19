@@ -1,0 +1,2575 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>炸弹进化：高空充能空投 (3D Three.js 完整复刻版)</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #8ce4ff;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      touch-action: none;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+    /* 完美复刻原广告顶部毛玻璃白字黑边横幅 */
+    .ad-top-banner {
+      background: linear-gradient(90deg, rgba(220,230,240,0.0) 0%, rgba(165,180,196,0.75) 18%, rgba(150,168,186,0.85) 50%, rgba(165,180,196,0.75) 82%, rgba(220,230,240,0.0) 100%);
+      backdrop-filter: blur(5px);
+      -webkit-backdrop-filter: blur(5px);
+    }
+    .ad-stroke-text {
+      color: #ffffff;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      text-shadow:
+        -2px -2px 0 #18181b,
+         2px -2px 0 #18181b,
+        -2px  2px 0 #18181b,
+         2px  2px 0 #18181b,
+         0px  3px 6px rgba(0,0,0,0.65);
+    }
+    /* 完美复刻原广告中下部深色圆角字幕框 */
+    .ad-sub-pill {
+      background: rgba(24, 26, 30, 0.86);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+      backdrop-filter: blur(6px);
+    }
+    .hud-glass {
+      background: rgba(15, 23, 42, 0.74);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+    @keyframes floatPop {
+      0% { opacity: 0; transform: translate(-50%, 0) scale(0.6); }
+      20% { opacity: 1; transform: translate(-50%, -14px) scale(1.12); }
+      80% { opacity: 1; transform: translate(-50%, -44px) scale(1.0); }
+      100% { opacity: 0; transform: translate(-50%, -64px) scale(0.9); }
+    }
+    .floating-tag {
+      position: fixed;
+      pointer-events: none;
+      z-index: 35;
+      font-weight: 900;
+      font-size: 1.35rem;
+      white-space: nowrap;
+      animation: floatPop 1.05s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes pulseHint {
+      0%, 100% { transform: translateY(0px); opacity: 0.92; }
+      50% { transform: translateY(4px); opacity: 1; }
+    }
+    .pull-hint-anim {
+      animation: pulseHint 1.5s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- 浮动加减年代数字层 -->
+  <div id="floating-layer" class="fixed inset-0 pointer-events-none z-30"></div>
+
+  <!-- 顶部状态与控制栏 -->
+  <header class="fixed top-2 left-2 right-2 z-40 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <!-- 左侧：当前炸弹年代与进化阶级 -->
+    <div class="hud-glass rounded-2xl px-3.5 py-2 text-white flex items-center gap-3 pointer-events-auto shadow-lg">
+      <div id="tier-color-dot" class="w-3.5 h-3.5 rounded-full bg-lime-400 shadow-[0_0_10px_#84cc16]"></div>
+      <div>
+        <div class="flex items-baseline gap-2">
+          <span id="hud-year" class="text-lg sm:text-xl font-black tracking-tight text-amber-300">1950 AD</span>
+          <span id="hud-tier-name" class="text-xs sm:text-sm font-bold text-slate-200">T1 · 生化充能绿弹</span>
+        </div>
+        <div class="flex items-center gap-2 text-[11px] text-slate-300">
+          <span>高度 <strong id="hud-altitude" class="text-sky-300 font-mono">1500m</strong></span>
+          <span>·</span>
+          <span>科技币 <strong id="hud-coins" class="text-amber-300 font-mono">0</strong></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右侧：关卡、视角、广告字幕与音效开关 -->
+    <div class="flex flex-wrap items-center gap-1.5 pointer-events-auto">
+      <select id="level-select" aria-label="选择关卡" class="hud-glass text-white text-xs sm:text-sm font-semibold rounded-xl px-2.5 py-2 outline-none cursor-pointer hover:bg-slate-800/80 transition">
+        <option value="0" class="bg-slate-900 text-white">关卡 1 · 经典广告复刻</option>
+        <option value="1" class="bg-slate-900 text-white">关卡 2 · 移动双门迷阵</option>
+        <option value="2" class="bg-slate-900 text-white">关卡 3 · 终焉奇点挑战</option>
+      </select>
+      <button id="btn-cam-mode" type="button" class="hud-glass text-white text-xs sm:text-sm font-semibold rounded-xl px-3 py-2 hover:bg-slate-700/80 active:scale-95 transition">
+        视角: 跟随
+      </button>
+      <button id="btn-ad-overlay" type="button" class="hud-glass text-amber-300 text-xs sm:text-sm font-semibold rounded-xl px-3 py-2 hover:bg-slate-700/80 active:scale-95 transition">
+        广告字幕: 开
+      </button>
+      <button id="btn-audio" type="button" class="hud-glass text-emerald-300 text-xs sm:text-sm font-semibold rounded-xl px-3 py-2 hover:bg-slate-700/80 active:scale-95 transition">
+        音效/配音: 开
+      </button>
+      <button id="btn-restart-top" type="button" class="hud-glass text-white text-xs sm:text-sm font-bold rounded-xl px-3 py-2 bg-sky-600/75 hover:bg-sky-500/85 active:scale-95 transition">
+        重开 (R)
+      </button>
+    </div>
+  </header>
+
+  <!-- 完美还原截图中的顶部毛玻璃横幅字幕 -->
+  <div id="ad-banner-wrap" class="fixed top-16 sm:top-[68px] left-0 right-0 z-20 pointer-events-none flex flex-col items-center">
+    <div class="ad-top-banner w-full max-w-2xl py-2 px-6 text-center">
+      <div id="ad-top-text" class="ad-stroke-text text-xl sm:text-2xl md:text-[28px]">给我们的炸弹充电</div>
+    </div>
+  </div>
+
+  <!-- 右侧高度进度条 -->
+  <div id="altitude-bar-wrap" class="fixed right-3 top-1/2 -translate-y-1/2 z-20 pointer-events-none hidden sm:flex flex-col items-center gap-1.5">
+    <span class="text-[10px] font-bold text-slate-800 bg-white/85 px-1.5 py-0.5 rounded shadow">1500m</span>
+    <div class="w-2.5 h-52 rounded-full bg-slate-900/55 border border-white/30 p-0.5 flex flex-col justify-end overflow-hidden backdrop-blur">
+      <div id="altitude-fill" class="w-full bg-gradient-to-t from-rose-500 via-amber-400 to-lime-400 rounded-full transition-all duration-75" style="height: 100%;"></div>
+    </div>
+    <span class="text-[10px] font-bold text-white bg-rose-600/90 px-1.5 py-0.5 rounded shadow">地面</span>
+  </div>
+
+  <!-- 蓄力阶段侧边紧凑型充能面板 (置于左下角，绝不遮挡中心炸弹与生化标志!) -->
+  <div id="charge-ui" class="fixed left-3 bottom-4 z-30 pointer-events-none flex flex-col gap-1.5 w-64 max-w-[72vw]">
+    <div class="w-full hud-glass rounded-2xl p-2.5 text-white shadow-xl">
+      <div class="flex items-center justify-between text-xs font-bold mb-1">
+        <span class="text-lime-300">⚡ 弹弓充能功率</span>
+        <span id="charge-pct-label" class="font-mono text-amber-300">0% (待拉弓)</span>
+      </div>
+      <div class="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden border border-white/15">
+        <div id="charge-bar-fill" class="h-full w-0 bg-gradient-to-r from-lime-400 via-emerald-400 to-amber-300 transition-all duration-75"></div>
+      </div>
+      <div id="charge-hint-text" class="pull-hint-anim mt-1.5 text-[11px] text-sky-200 font-semibold leading-snug">
+        👇 按住画面向下拖动拉弓蓄力，松手发射！(或长按空格键)
+      </div>
+    </div>
+  </div>
+
+  <!-- 完美还原截图中的中下部深色圆角字幕框 (恰位于炸弹底座下方，与原图1~5位置一致) -->
+  <div id="ad-sub-wrap" class="fixed bottom-16 sm:bottom-14 left-1/2 -translate-x-1/2 z-20 pointer-events-none flex flex-col items-center gap-1">
+    <div class="ad-sub-pill rounded-xl px-5 py-2 text-center max-w-[88vw]">
+      <span id="ad-sub-text" class="text-white font-bold text-base sm:text-xl tracking-wide">正在为炸弹充电</span>
+    </div>
+    <div class="text-[11px] font-semibold text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
+      俯冲时移动鼠标/手指穿过进化大门 · 右键或切换视角可360°环绕
+    </div>
+  </div>
+
+  <!-- 自由视角提示条 -->
+  <div id="free-cam-tip" class="hidden fixed top-28 left-1/2 -translate-x-1/2 z-30 hud-glass text-sky-200 text-xs font-semibold px-4 py-1.5 rounded-full pointer-events-none shadow">
+    🎥 自由环绕视角已开启：左键拖动旋转 · 右键平移 · 滚轮缩放
+  </div>
+
+  <!-- 轰炸结算与基地科技升级面板 -->
+  <div id="result-panel" class="hidden fixed inset-x-0 bottom-4 z-40 flex justify-center px-3 pointer-events-none">
+    <div class="hud-glass rounded-3xl p-4 sm:p-5 w-full max-w-lg text-white shadow-2xl pointer-events-auto border border-amber-400/30">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="text-xs font-bold uppercase tracking-wider text-amber-300">城市轰炸结算 · 拖拽画面可360°环绕废墟</div>
+          <h2 id="res-title" class="text-xl sm:text-2xl font-black mt-0.5 text-white">公元 2350 年 · 猩红轨道反物质弹</h2>
+        </div>
+        <button id="btn-toggle-result-body" type="button" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition">
+          收起面板
+        </button>
+      </div>
+
+      <div id="result-body" class="mt-3 space-y-3">
+        <!-- 核心指标 -->
+        <div class="grid grid-cols-3 gap-2 text-center">
+          <div class="bg-slate-900/75 rounded-2xl p-2.5 border border-white/10">
+            <div class="text-[11px] text-slate-400">冲击波半径</div>
+            <div id="res-radius" class="text-base sm:text-lg font-black text-sky-300 mt-0.5">3.2 km</div>
+          </div>
+          <div class="bg-slate-900/75 rounded-2xl p-2.5 border border-white/10">
+            <div class="text-[11px] text-slate-400">摧毁摩天楼</div>
+            <div id="res-buildings" class="text-base sm:text-lg font-black text-rose-400 mt-0.5">180 / 320</div>
+          </div>
+          <div class="bg-slate-900/75 rounded-2xl p-2.5 border border-white/10">
+            <div class="text-[11px] text-slate-400">本次科技币</div>
+            <div id="res-reward" class="text-base sm:text-lg font-black text-amber-300 mt-0.5">+420</div>
+          </div>
+        </div>
+
+        <!-- 科技升级按钮 -->
+        <div class="grid grid-cols-3 gap-2">
+          <button id="btn-upg-start" type="button" class="bg-slate-800/90 hover:bg-slate-700 border border-white/15 rounded-xl p-2 text-left transition active:scale-95">
+            <div class="text-[11px] text-lime-300 font-bold">初始年代 +50</div>
+            <div id="upg-start-lvl" class="text-xs font-extrabold text-white mt-0.5">Lv.1 (1950)</div>
+            <div id="upg-start-cost" class="text-[11px] text-amber-300 font-mono mt-0.5">💰 150</div>
+          </button>
+          <button id="btn-upg-charge" type="button" class="bg-slate-800/90 hover:bg-slate-700 border border-white/15 rounded-xl p-2 text-left transition active:scale-95">
+            <div class="text-[11px] text-sky-300 font-bold">充能年代加成</div>
+            <div id="upg-charge-lvl" class="text-xs font-extrabold text-white mt-0.5">Lv.1 (+60年)</div>
+            <div id="upg-charge-cost" class="text-[11px] text-amber-300 font-mono mt-0.5">💰 150</div>
+          </button>
+          <button id="btn-upg-gate" type="button" class="bg-slate-800/90 hover:bg-slate-700 border border-white/15 rounded-xl p-2 text-left transition active:scale-95">
+            <div class="text-[11px] text-purple-300 font-bold">绿门进化增幅</div>
+            <div id="upg-gate-lvl" class="text-xs font-extrabold text-white mt-0.5">Lv.1 (100%)</div>
+            <div id="upg-gate-cost" class="text-[11px] text-amber-300 font-mono mt-0.5">💰 200</div>
+          </button>
+        </div>
+
+        <!-- 操作区 -->
+        <div class="flex items-center gap-2.5 pt-1">
+          <button id="btn-play-again" type="button" class="flex-1 py-2.5 rounded-xl font-black text-sm sm:text-base bg-gradient-to-r from-lime-500 to-emerald-500 hover:from-lime-400 hover:to-emerald-400 text-slate-950 shadow-lg active:scale-95 transition">
+            ⚡ 再来一发
+          </button>
+          <button id="btn-next-level" type="button" class="flex-1 py-2.5 rounded-xl font-black text-sm sm:text-base bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 shadow-lg active:scale-95 transition">
+            🚀 下一关卡
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. 合成音效与中文广告配音引擎 (纯 Web Audio API + SpeechSynthesis)
+    // =========================================================================
+    const SoundFX = {
+      ctx: null,
+      enabled: true,
+      lastSpoken: '',
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+      },
+      speak(text) {
+        if (!this.enabled || !text || text === this.lastSpoken) return;
+        this.lastSpoken = text;
+        try {
+          if ('speechSynthesis' in window) {
+            window.speechSynthesis.cancel();
+            const utter = new SpeechSynthesisUtterance(text);
+            utter.lang = 'zh-CN';
+            utter.rate = 1.15;
+            utter.pitch = 1.02;
+            utter.volume = 0.85;
+            window.speechSynthesis.speak(utter);
+          }
+        } catch (e) {}
+      },
+      playChargeTick(power) {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(180 + power * 420, now);
+        gain.gain.setValueAtTime(0.05, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+        osc.connect(gain).connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.075);
+      },
+      playLaunch() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(140, now);
+        osc.frequency.exponentialRampToValueAtTime(520, now + 0.18);
+        osc.frequency.exponentialRampToValueAtTime(95, now + 0.55);
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
+        osc.connect(gain).connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.6);
+      },
+      playGate(type) {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        if (type === 'good' || type === 'evo') {
+          const notes = type === 'evo' ? [523.25, 659.25, 783.99, 1046.5] : [440, 659.25, 880];
+          notes.forEach((freq, idx) => {
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = type === 'evo' ? 'triangle' : 'sine';
+            osc.frequency.setValueAtTime(freq, now + idx * 0.055);
+            g.gain.setValueAtTime(0.14, now + idx * 0.055);
+            g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.055 + 0.24);
+            osc.connect(g).connect(this.ctx.destination);
+            osc.start(now + idx * 0.055);
+            osc.stop(now + idx * 0.055 + 0.25);
+          });
+        } else {
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(300, now);
+          osc.frequency.linearRampToValueAtTime(115, now + 0.32);
+          g.gain.setValueAtTime(0.16, now);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+          osc.connect(g).connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.36);
+        }
+      },
+      playExplosion(powerScale) {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const dur = Math.min(2.2, 0.8 + powerScale * 0.25);
+        const sub = this.ctx.createOscillator();
+        const subGain = this.ctx.createGain();
+        sub.type = 'sine';
+        sub.frequency.setValueAtTime(110, now);
+        sub.frequency.exponentialRampToValueAtTime(24, now + dur);
+        subGain.gain.setValueAtTime(0.38, now);
+        subGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        sub.connect(subGain).connect(this.ctx.destination);
+        sub.start(now);
+        sub.stop(now + dur);
+
+        const bufferSize = Math.floor(this.ctx.sampleRate * dur);
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (this.ctx.sampleRate * 0.45));
+        }
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(900 + powerScale * 300, now);
+        filter.frequency.exponentialRampToValueAtTime(120, now + dur);
+        const nGain = this.ctx.createGain();
+        nGain.gain.setValueAtTime(0.32, now);
+        nGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        noise.connect(filter).connect(nGain).connect(this.ctx.destination);
+        noise.start(now);
+      }
+    };
+
+    // =========================================================================
+    // 2. 炸弹进化时代配置表 (严格对照 5 张截图造型)
+    // =========================================================================
+    const BOMB_TIERS = [
+      {
+        id: 0,
+        minYear: -9999,
+        name: 'T0 · 退化条纹铁弹',
+        badgeColor: '#f43f5e',
+        blastRadius: 24,
+        flameColor: 0xf43f5e,
+        trailColor: 0xd946ef
+      },
+      {
+        id: 1,
+        minYear: 1950,
+        name: 'T1 · 生化充能绿弹',
+        badgeColor: '#65e616',
+        blastRadius: 46,
+        flameColor: 0xffd026,
+        trailColor: 0x74f227
+      },
+      {
+        id: 2,
+        minYear: 2050,
+        name: 'T2 · 战术裂变白金弹',
+        badgeColor: '#fb923c',
+        blastRadius: 68,
+        flameColor: 0xffa726,
+        trailColor: 0xfdba74
+      },
+      {
+        id: 3,
+        minYear: 2150,
+        name: 'T3 · 赛博黑金未来弹',
+        badgeColor: '#facc15',
+        blastRadius: 96,
+        flameColor: 0xffe033,
+        trailColor: 0xfde047
+      },
+      {
+        id: 4,
+        minYear: 2300,
+        name: 'T4 · 猩红轨道反物质弹',
+        badgeColor: '#ef4444',
+        blastRadius: 132,
+        flameColor: 0xfff066,
+        trailColor: 0xf87171
+      },
+      {
+        id: 5,
+        minYear: 2450,
+        name: 'T5 · 天基量子电磁弹',
+        badgeColor: '#22d3ee',
+        blastRadius: 175,
+        flameColor: 0x67e8f9,
+        trailColor: 0x38bdf8
+      },
+      {
+        id: 6,
+        minYear: 2600,
+        name: 'T6 · 终焉奇点歼星弹',
+        badgeColor: '#c084fc',
+        blastRadius: 245,
+        flameColor: 0xfef08a,
+        trailColor: 0xc084fc
+      }
+    ];
+
+    function getTierForYear(year) {
+      let chosen = BOMB_TIERS[0];
+      for (let i = 0; i < BOMB_TIERS.length; i++) {
+        if (year >= BOMB_TIERS[i].minYear) chosen = BOMB_TIERS[i];
+      }
+      return chosen;
+    }
+
+    // =========================================================================
+    // 3. 程序化高清 Canvas 贴图生成器 (生化标志、进化圆盘门、摩天楼立面)
+    // =========================================================================
+    const TextureCache = {};
+
+    function drawBiohazardSymbol(ctx, cx, cy, r, color) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.fillStyle = color;
+      ctx.strokeStyle = color;
+
+      // 外围粗黑圆框 (严格还原图1弹体侧面带外圆圈的生化标志!)
+      ctx.lineWidth = r * 0.11;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.98, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 三个月牙瓣
+      for (let i = 0; i < 3; i++) {
+        ctx.save();
+        ctx.rotate((i * Math.PI * 2) / 3 - Math.PI / 2);
+        const offCanvas = document.createElement('canvas');
+        offCanvas.width = 256;
+        offCanvas.height = 256;
+        const octx = offCanvas.getContext('2d');
+        octx.translate(128, 128);
+        const scale = r / 90;
+        octx.scale(scale, scale);
+
+        octx.fillStyle = color;
+        octx.beginPath();
+        octx.arc(0, -33, 42, 0, Math.PI * 2);
+        octx.fill();
+
+        octx.globalCompositeOperation = 'destination-out';
+        octx.beginPath();
+        octx.arc(0, -47, 30, 0, Math.PI * 2);
+        octx.fill();
+        octx.beginPath();
+        octx.arc(0, 0, 15, 0, Math.PI * 2);
+        octx.fill();
+        octx.fillRect(-4.5, -92, 9, 30);
+
+        ctx.drawImage(offCanvas, -128, -128);
+        ctx.restore();
+      }
+
+      ctx.lineWidth = r * 0.11;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.28, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function getBioBombTexture(bgHex, symbolHex, stripeHex) {
+      const key = `bio_${bgHex}_${symbolHex}_${stripeHex}`;
+      if (TextureCache[key]) return TextureCache[key];
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = bgHex;
+      ctx.fillRect(0, 0, 512, 512);
+
+      // 弹头黑色分界环线 (还原图1弹体上部的黑圈线)
+      ctx.fillStyle = stripeHex;
+      ctx.fillRect(0, 146, 512, 13);
+
+      // 在 LatheGeometry UV 中 u=0.5 (x=256) 正对 -Z，配合弹体旋转 Math.PI - 0.32 即可完美朝向镜头左前方(与图1、图2完全一致!)
+      drawBiohazardSymbol(ctx, 256, 282, 82, symbolHex);
+      // 背面也绘制一枚确保 360° 环绕与旋转时双面可见
+      drawBiohazardSymbol(ctx, 0, 282, 82, symbolHex);
+      drawBiohazardSymbol(ctx, 512, 282, 82, symbolHex);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.encoding = THREE.sRGBEncoding;
+      tex.needsUpdate = true;
+      TextureCache[key] = tex;
+      return tex;
+    }
+
+    function getGateDiscTexture(kind, labelTop, labelBottom) {
+      const key = `gate_${kind}_${labelTop}_${labelBottom}`;
+      if (TextureCache[key]) return TextureCache[key];
+
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+      const cx = 256, cy = 256;
+
+      ctx.clearRect(0, 0, 512, 512);
+
+      const grad = ctx.createRadialGradient(cx, cy, 20, cx, cy, 236);
+      if (kind === 'good') {
+        grad.addColorStop(0, '#3bf757');
+        grad.addColorStop(0.78, '#17c936');
+        grad.addColorStop(1, '#109c28');
+      } else if (kind === 'bad') {
+        grad.addColorStop(0, '#f43f4e');
+        grad.addColorStop(0.78, '#d92130');
+        grad.addColorStop(1, '#a81420');
+      } else {
+        grad.addColorStop(0, '#fff04b');
+        grad.addColorStop(0.78, '#eab308');
+        grad.addColorStop(1, '#ca8a04');
+      }
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, 238, 0, Math.PI * 2);
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      ctx.lineWidth = 14;
+      ctx.strokeStyle = 'rgba(0,0,0,0.18)';
+      ctx.stroke();
+
+      if (kind === 'evo') {
+        ctx.save();
+        ctx.fillStyle = '#111827';
+        ctx.strokeStyle = '#111827';
+        const arrows = [
+          { x: 175, y: 235, s: 0.72 },
+          { x: 245, y: 215, s: 0.95 },
+          { x: 320, y: 225, s: 0.82 }
+        ];
+        arrows.forEach((a) => {
+          ctx.save();
+          ctx.translate(a.x, a.y);
+          ctx.scale(a.s, a.s);
+          ctx.beginPath();
+          ctx.moveTo(-36, 48);
+          ctx.quadraticCurveTo(-8, 12, 8, -36);
+          ctx.lineTo(-10, -34);
+          ctx.lineTo(28, -74);
+          ctx.lineTo(46, -22);
+          ctx.lineTo(28, -28);
+          ctx.quadraticCurveTo(10, 22, -16, 54);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        });
+
+        [218, 288].forEach((gx, idx) => {
+          const gy = idx === 0 ? 275 : 268;
+          const gr = idx === 0 ? 20 : 23;
+          ctx.save();
+          ctx.translate(gx, gy);
+          ctx.lineWidth = 8;
+          ctx.beginPath();
+          ctx.arc(0, 0, gr, 0, Math.PI * 2);
+          ctx.stroke();
+          for (let t = 0; t < 8; t++) {
+            ctx.save();
+            ctx.rotate((t * Math.PI) / 4);
+            ctx.fillRect(-4, -gr - 7, 8, 9);
+            ctx.restore();
+          }
+          ctx.restore();
+        });
+
+        ctx.font = '900 54px Inter, Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 13;
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = '#111827';
+        ctx.strokeText('EVOLUTION', cx, 352);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText('EVOLUTION', cx, 352);
+        ctx.restore();
+      } else {
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineJoin = 'round';
+
+        ctx.font = '900 116px Inter, Arial, sans-serif';
+        ctx.lineWidth = 20;
+        ctx.strokeStyle = '#18181b';
+        ctx.strokeText(labelTop, cx, 212);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(labelTop, cx, 212);
+
+        ctx.font = '900 66px Inter, Arial, sans-serif';
+        ctx.lineWidth = 15;
+        ctx.strokeStyle = '#18181b';
+        ctx.strokeText(labelBottom, cx, 316);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(labelBottom, cx, 316);
+        ctx.restore();
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.encoding = THREE.sRGBEncoding;
+      tex.anisotropy = 4;
+      tex.needsUpdate = true;
+      TextureCache[key] = tex;
+      return tex;
+    }
+
+    function getBuildingFacadeTexture(styleIdx) {
+      const key = `bldg_${styleIdx}`;
+      if (TextureCache[key]) return TextureCache[key];
+
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+
+      const palettes = [
+        { wall: '#8fa0b5', winDark: '#3c4d63', winLit: '#b6cce6', rib: '#aebfd4' },
+        { wall: '#b8aba0', winDark: '#4e463f', winLit: '#d8cfc4', rib: '#cfc3b8' },
+        { wall: '#6d7a8c', winDark: '#2b3544', winLit: '#95a8c2', rib: '#8594a8' },
+        { wall: '#a4b2c2', winDark: '#445264', winLit: '#dce7f5', rib: '#c2cfde' }
+      ];
+      const pal = palettes[styleIdx % palettes.length];
+
+      ctx.fillStyle = pal.wall;
+      ctx.fillRect(0, 0, 256, 512);
+
+      const cols = styleIdx % 2 === 0 ? 8 : 6;
+      const rows = 26;
+      const padX = 6;
+      const cellW = (256 - padX * 2) / cols;
+      const cellH = 492 / rows;
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const x = padX + c * cellW + 3;
+          const y = 10 + r * cellH + 2;
+          ctx.fillStyle = ((r * 7 + c * 13 + styleIdx) % 5 === 0) ? pal.winLit : pal.winDark;
+          ctx.fillRect(x, y, cellW - 6, cellH - 5);
+        }
+      }
+
+      ctx.fillStyle = pal.rib;
+      for (let c = 0; c <= cols; c++) {
+        const x = padX + c * cellW - 1.5;
+        ctx.fillRect(x, 0, 3, 512);
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.encoding = THREE.sRGBEncoding;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      TextureCache[key] = tex;
+      return tex;
+    }
+
+    function getCloudSpriteTexture() {
+      if (TextureCache.cloud) return TextureCache.cloud;
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      const g = ctx.createRadialGradient(128, 128, 18, 128, 128, 124);
+      g.addColorStop(0, 'rgba(255,255,255,0.88)');
+      g.addColorStop(0.52, 'rgba(242,250,255,0.52)');
+      g.addColorStop(1, 'rgba(242,250,255,0.0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 256, 256);
+      const tex = new THREE.CanvasTexture(canvas);
+      TextureCache.cloud = tex;
+      return tex;
+    }
+
+    // =========================================================================
+    // 4. 7阶进化炸弹 3D 模型构建器 (局部 +Y 为弹头尖端，-Y 为尾翼与推进火焰)
+    // =========================================================================
+    function createOvoidLatheGeometry(radiusScale, heightScale) {
+      const pts = [];
+      const steps = 24;
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const y = (t - 0.44) * heightScale;
+        let r;
+        if (t < 0.14) {
+          r = (0.46 + (t / 0.14) * 0.36) * radiusScale;
+        } else {
+          r = Math.sin(Math.pow(1 - (t - 0.14) / 0.86, 0.72) * Math.PI * 0.62) * 1.02 * radiusScale;
+        }
+        pts.push(new THREE.Vector2(Math.max(0.01, r), y));
+      }
+      return new THREE.LatheGeometry(pts, 32);
+    }
+
+    function buildBombVisualGroup(tierId) {
+      const group = new THREE.Group();
+      const bodyGroup = new THREE.Group();
+      group.add(bodyGroup);
+
+      if (tierId === 0) {
+        const cyl = new THREE.Mesh(
+          new THREE.CylinderGeometry(1.18, 1.05, 3.1, 24),
+          new THREE.MeshStandardMaterial({ color: 0x272d38, roughness: 0.42, metalness: 0.25 })
+        );
+        bodyGroup.add(cyl);
+
+        const nose = new THREE.Mesh(
+          new THREE.SphereGeometry(1.18, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.5),
+          new THREE.MeshStandardMaterial({ color: 0x333b48, roughness: 0.38, metalness: 0.3 })
+        );
+        nose.position.y = 1.55;
+        bodyGroup.add(nose);
+
+        [-1.15, -0.55, 0.05].forEach((ry) => {
+          const band = new THREE.Mesh(
+            new THREE.CylinderGeometry(1.22, 1.20, 0.26, 24),
+            new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 })
+          );
+          band.position.y = ry;
+          bodyGroup.add(band);
+        });
+      } else if (tierId === 1) {
+        // T1: 图1 & 图2 经典荧光绿生化炸弹 (水滴卵形 + 黑色分界圈 + 左前方生化标志 + 绿色皇冠尾翼)
+        const tex = getBioBombTexture('#5ee612', '#111827', '#111827');
+        const ovoid = new THREE.Mesh(
+          createOvoidLatheGeometry(1.62, 5.4),
+          new THREE.MeshStandardMaterial({
+            map: tex,
+            roughness: 0.36,
+            metalness: 0.05
+          })
+        );
+        // 让 u=0.5 处的生化标志正朝向镜头左前方 (+Z 偏 -X)，与图1中炸弹侧面黑色生化标角度分毫不差!
+        ovoid.rotation.y = Math.PI - 0.38;
+        bodyGroup.add(ovoid);
+
+        const finMat = new THREE.MeshStandardMaterial({ color: 0x49c90c, roughness: 0.38 });
+        const darkRing = new THREE.Mesh(
+          new THREE.CylinderGeometry(1.02, 1.08, 0.48, 20),
+          new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 })
+        );
+        darkRing.position.y = -2.25;
+        bodyGroup.add(darkRing);
+
+        for (let i = 0; i < 6; i++) {
+          const finPivot = new THREE.Group();
+          finPivot.rotation.y = (i * Math.PI * 2) / 6;
+          const fin = new THREE.Mesh(new THREE.BoxGeometry(0.26, 1.15, 0.72), finMat);
+          fin.position.set(0, -2.12, 1.16);
+          fin.rotation.x = 0.22;
+          finPivot.add(fin);
+          bodyGroup.add(finPivot);
+        }
+      } else if (tierId === 2) {
+        const tex = getBioBombTexture('#f8fafc', '#ea580c', '#ea580c');
+        const ovoid = new THREE.Mesh(
+          createOvoidLatheGeometry(1.48, 5.3),
+          new THREE.MeshStandardMaterial({ map: tex, roughness: 0.28, metalness: 0.18 })
+        );
+        ovoid.rotation.y = Math.PI - 0.25;
+        bodyGroup.add(ovoid);
+
+        const finMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.32 });
+        for (let i = 0; i < 4; i++) {
+          const p = new THREE.Group();
+          p.rotation.y = (i * Math.PI) / 2;
+          const fin = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.35, 0.95), finMat);
+          fin.position.set(0, -1.95, 1.18);
+          p.add(fin);
+          bodyGroup.add(p);
+        }
+      } else if (tierId === 3) {
+        // T3: 图4 "这是来自未来的炸弹" —— 钢灰黑金圆柱弹体 + 亮黄齿轮尾冠 + 亮黄生化标
+        const tex = getBioBombTexture('#475569', '#facc15', '#facc15');
+        const mainCyl = new THREE.Mesh(
+          new THREE.CylinderGeometry(1.22, 1.26, 3.7, 28),
+          new THREE.MeshStandardMaterial({ map: tex, roughness: 0.34, metalness: 0.35 })
+        );
+        mainCyl.rotation.y = Math.PI - 0.25;
+        bodyGroup.add(mainCyl);
+
+        const nose = new THREE.Mesh(
+          new THREE.ConeGeometry(1.22, 1.7, 28),
+          new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.3, metalness: 0.4 })
+        );
+        nose.position.y = 2.68;
+        bodyGroup.add(nose);
+
+        const yellowMat = new THREE.MeshStandardMaterial({
+          color: 0xfacc15,
+          emissive: 0xca8a04,
+          emissiveIntensity: 0.28,
+          roughness: 0.25
+        });
+        const crownRing = new THREE.Mesh(new THREE.TorusGeometry(1.22, 0.22, 12, 24), yellowMat);
+        crownRing.rotation.x = Math.PI / 2;
+        crownRing.position.y = -1.88;
+        bodyGroup.add(crownRing);
+
+        for (let i = 0; i < 8; i++) {
+          const toothPivot = new THREE.Group();
+          toothPivot.rotation.y = (i * Math.PI * 2) / 8;
+          const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.54, 0.36), yellowMat);
+          tooth.position.set(0, -2.05, 1.22);
+          toothPivot.add(tooth);
+          bodyGroup.add(toothPivot);
+        }
+      } else if (tierId === 4) {
+        // T4: 图5 "我们就快到了 / 又一次进化" —— 猩红银白装甲弹 + 十字银色稳定横杆
+        const redMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.28, metalness: 0.22 });
+        const silverMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.25, metalness: 0.45 });
+
+        const core = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.26, 3.6, 24), redMat);
+        bodyGroup.add(core);
+
+        const nose = new THREE.Mesh(new THREE.ConeGeometry(1.15, 1.7, 24), redMat);
+        nose.position.y = 2.65;
+        bodyGroup.add(nose);
+
+        for (let i = 0; i < 4; i++) {
+          const ribPivot = new THREE.Group();
+          ribPivot.rotation.y = (i * Math.PI) / 2 + Math.PI / 4;
+          const rib = new THREE.Mesh(new THREE.BoxGeometry(0.42, 2.45, 0.28), silverMat);
+          rib.position.set(0, -0.1, 1.18);
+          ribPivot.add(rib);
+          bodyGroup.add(ribPivot);
+        }
+
+        [1.48, -1.82].forEach((ry, idx) => {
+          const ring = new THREE.Mesh(
+            new THREE.TorusGeometry(idx === 0 ? 1.1 : 1.35, 0.14, 12, 24),
+            silverMat
+          );
+          ring.rotation.x = Math.PI / 2;
+          ring.position.y = ry;
+          bodyGroup.add(ring);
+        });
+
+        const crossBarA = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 4.4, 12), silverMat);
+        crossBarA.rotation.z = Math.PI / 2;
+        crossBarA.position.y = -1.88;
+        bodyGroup.add(crossBarA);
+
+        const crossBarB = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 4.4, 12), silverMat);
+        crossBarB.rotation.x = Math.PI / 2;
+        crossBarB.position.y = -1.88;
+        bodyGroup.add(crossBarB);
+      } else if (tierId === 5) {
+        const cyanMat = new THREE.MeshStandardMaterial({
+          color: 0x06b6d4,
+          emissive: 0x0891b2,
+          emissiveIntensity: 0.35,
+          roughness: 0.22,
+          metalness: 0.3
+        });
+        const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.2, metalness: 0.35 });
+        const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.25, metalness: 0.5 });
+
+        const hull = new THREE.Mesh(createOvoidLatheGeometry(1.36, 5.4), whiteMat);
+        bodyGroup.add(hull);
+
+        const coreBand = new THREE.Mesh(new THREE.CylinderGeometry(1.38, 1.38, 1.5, 24), cyanMat);
+        coreBand.position.y = 0.1;
+        bodyGroup.add(coreBand);
+
+        const spinnerA = new THREE.Mesh(new THREE.TorusGeometry(1.95, 0.11, 12, 32), goldMat);
+        spinnerA.name = 'gyroA';
+        bodyGroup.add(spinnerA);
+
+        const spinnerB = new THREE.Mesh(new THREE.TorusGeometry(1.7, 0.09, 12, 32), cyanMat);
+        spinnerB.rotation.x = Math.PI / 3;
+        spinnerB.name = 'gyroB';
+        bodyGroup.add(spinnerB);
+      } else {
+        const goldMat = new THREE.MeshStandardMaterial({
+          color: 0xfbbf24,
+          emissive: 0xd97706,
+          emissiveIntensity: 0.28,
+          roughness: 0.2,
+          metalness: 0.55
+        });
+        const violetMat = new THREE.MeshStandardMaterial({
+          color: 0xa855f7,
+          emissive: 0x7e22ce,
+          emissiveIntensity: 0.5,
+          roughness: 0.2
+        });
+
+        const core = new THREE.Mesh(createOvoidLatheGeometry(1.4, 5.7), goldMat);
+        bodyGroup.add(core);
+
+        const orb = new THREE.Mesh(new THREE.SphereGeometry(1.48, 24, 24), violetMat);
+        orb.position.y = 0.15;
+        bodyGroup.add(orb);
+
+        const halo1 = new THREE.Mesh(new THREE.TorusGeometry(2.25, 0.12, 12, 36), goldMat);
+        halo1.name = 'gyroA';
+        bodyGroup.add(halo1);
+
+        const halo2 = new THREE.Mesh(new THREE.TorusGeometry(1.95, 0.1, 12, 36), violetMat);
+        halo2.rotation.y = Math.PI / 3;
+        halo2.name = 'gyroB';
+        bodyGroup.add(halo2);
+      }
+
+      // 尾部推进器火焰组
+      const flameGroup = new THREE.Group();
+      flameGroup.position.y = -2.25;
+      flameGroup.visible = false;
+      flameGroup.name = 'thrusterFlame';
+
+      const tierCfg = BOMB_TIERS[tierId] || BOMB_TIERS[1];
+      const outerFlameMat = new THREE.MeshBasicMaterial({
+        color: tierCfg.flameColor,
+        transparent: true,
+        opacity: 0.88
+      });
+      const innerFlameMat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.95
+      });
+
+      const outerCone = new THREE.Mesh(new THREE.ConeGeometry(0.98, 4.8, 18), outerFlameMat);
+      outerCone.rotation.x = Math.PI;
+      outerCone.position.y = -2.15;
+      flameGroup.add(outerCone);
+
+      const innerCone = new THREE.Mesh(new THREE.ConeGeometry(0.54, 2.9, 16), innerFlameMat);
+      innerCone.rotation.x = Math.PI;
+      innerCone.position.y = -1.25;
+      flameGroup.add(innerCone);
+
+      const glowSphere = new THREE.Mesh(
+        new THREE.SphereGeometry(0.95, 16, 16),
+        new THREE.MeshBasicMaterial({ color: tierCfg.flameColor, transparent: true, opacity: 0.55 })
+      );
+      glowSphere.position.y = -0.35;
+      flameGroup.add(glowSphere);
+
+      group.add(flameGroup);
+      return group;
+    }
+
+    // =========================================================================
+    // 5. Three.js 场景、天台弹弓、高空进化门走廊与 3D 曼哈顿城市初始化
+    // =========================================================================
+    const ROOF_Y = 1500;
+    const SLING_POST_Z = 25;
+    const BOMB_REST_Z = 29.8;
+    const MAX_PULL_DIST = 12.0;
+
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x90e6ff);
+    scene.fog = new THREE.FogExp2(0xa5e8ff, 0.00032);
+
+    const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.5, 4200);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    container.appendChild(renderer.domElement);
+
+    const hemiLight = new THREE.HemisphereLight(0xf0faff, 0x62748a, 1.08);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xfff9eb, 1.05);
+    sunLight.position.set(140, 1950, 240);
+    scene.add(sunLight);
+
+    const rimLight = new THREE.DirectionalLight(0x7dd3fc, 0.48);
+    rimLight.position.set(-180, 900, -160);
+    scene.add(rimLight);
+
+    // -------------------------------------------------------------------------
+    // 5.1 天台发射平台与木桩橙色皮筋弹弓 (1:1 复刻图1场景灰底白线与比例)
+    // -------------------------------------------------------------------------
+    const rooftopGroup = new THREE.Group();
+    rooftopGroup.position.set(0, ROOF_Y, 0);
+    scene.add(rooftopGroup);
+
+    // 冷灰混凝土地面底座 (对比度调校，让白色标线与中轴线清晰锐利，绝不过曝泛白!)
+    const roofSlab = new THREE.Mesh(
+      new THREE.BoxGeometry(40, 6, 48),
+      new THREE.MeshStandardMaterial({ color: 0x76828e, roughness: 0.85, metalness: 0.02 })
+    );
+    roofSlab.position.set(0, -3, 44);
+    rooftopGroup.add(roofSlab);
+
+    // 白色标线 (左右斜边线 + 中轴粗白线 + 前后横向白线，严格还原图1地标线)
+    const lineMat = new THREE.MeshBasicMaterial({ color: 0xdfeaf4 });
+    const centerLine = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 46), lineMat);
+    centerLine.rotation.x = -Math.PI / 2;
+    centerLine.position.set(0, 0.04, 44);
+    rooftopGroup.add(centerLine);
+
+    const frontCrossLine = new THREE.Mesh(new THREE.PlaneGeometry(35.6, 1.15), lineMat);
+    frontCrossLine.rotation.x = -Math.PI / 2;
+    frontCrossLine.position.set(0, 0.05, 32.2);
+    rooftopGroup.add(frontCrossLine);
+
+    const backCrossLine = new THREE.Mesh(new THREE.PlaneGeometry(35.6, 1.8), lineMat);
+    backCrossLine.rotation.x = -Math.PI / 2;
+    backCrossLine.position.set(0, 0.05, 53.5);
+    rooftopGroup.add(backCrossLine);
+
+    [-17.2, 17.2].forEach((lx) => {
+      const sideLine = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 46), lineMat);
+      sideLine.rotation.x = -Math.PI / 2;
+      sideLine.position.set(lx, 0.05, 44);
+      rooftopGroup.add(sideLine);
+    });
+
+    // 左右两根棕色尖顶木桩 + 圆盘底座 + 黑橙双色绑带 (图1)
+    function createSlingshotPost(xPos) {
+      const post = new THREE.Group();
+      post.position.set(xPos, 0, SLING_POST_Z);
+
+      const base = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.75, 1.95, 0.65, 24),
+        new THREE.MeshStandardMaterial({ color: 0x8d6e3f, roughness: 0.68 })
+      );
+      base.position.y = 0.32;
+      post.add(base);
+
+      const trunk = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.1, 1.16, 6.8, 24),
+        new THREE.MeshStandardMaterial({ color: 0x6e4314, roughness: 0.72 })
+      );
+      trunk.position.y = 3.65;
+      post.add(trunk);
+
+      const tip = new THREE.Mesh(
+        new THREE.ConeGeometry(1.11, 1.65, 24),
+        new THREE.MeshStandardMaterial({ color: 0xb79056, roughness: 0.58 })
+      );
+      tip.position.y = 7.86;
+      post.add(tip);
+
+      [3.0, 3.7].forEach((by) => {
+        const blk = new THREE.Mesh(
+          new THREE.CylinderGeometry(1.2, 1.2, 0.22, 24),
+          new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.45 })
+        );
+        blk.position.y = by;
+        post.add(blk);
+      });
+      const orangeWrap = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.23, 1.23, 0.44, 24),
+        new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.42 })
+      );
+      orangeWrap.position.y = 3.35;
+      post.add(orangeWrap);
+
+      return post;
+    }
+
+    const POST_X = 13.8;
+    rooftopGroup.add(createSlingshotPost(-POST_X));
+    rooftopGroup.add(createSlingshotPost(POST_X));
+
+    // 动态鲜橙色弹性皮筋 (环绕炸弹腰部自然下垂弧度，与图1完全一致)
+    const ropeMat = new THREE.MeshStandardMaterial({
+      color: 0xea580c,
+      emissive: 0x9a3412,
+      emissiveIntensity: 0.12,
+      roughness: 0.48
+    });
+    let slingRopeMesh = null;
+    function updateSlingRope(midX, midY, midZ) {
+      if (slingRopeMesh) {
+        scene.remove(slingRopeMesh);
+        slingRopeMesh.geometry.dispose();
+      }
+      const pLeft = new THREE.Vector3(-POST_X + 0.85, ROOF_Y + 3.35, SLING_POST_Z);
+      const pMidL = new THREE.Vector3(midX - 1.55, midY + 0.18, midZ + 1.15);
+      const pCenter = new THREE.Vector3(midX, midY - 0.08, midZ + 1.72);
+      const pMidR = new THREE.Vector3(midX + 1.55, midY + 0.18, midZ + 1.15);
+      const pRight = new THREE.Vector3(POST_X - 0.85, ROOF_Y + 3.35, SLING_POST_Z);
+
+      const curve = new THREE.CatmullRomCurve3([pLeft, pMidL, pCenter, pMidR, pRight]);
+      const geom = new THREE.TubeGeometry(curve, 32, 0.25, 10, false);
+      slingRopeMesh = new THREE.Mesh(geom, ropeMat);
+      scene.add(slingRopeMesh);
+    }
+
+    // 图1 天台远景灰白城市天际线 + 绵密蓬松白云带 (精准还原图1背景)
+    const distantSkylineGroup = new THREE.Group();
+    distantSkylineGroup.position.set(0, ROOF_Y - 76, -195);
+    scene.add(distantSkylineGroup);
+    {
+      const silMats = [
+        new THREE.MeshStandardMaterial({ color: 0xb0c2d4, roughness: 0.88 }),
+        new THREE.MeshStandardMaterial({ color: 0x9ab0c5, roughness: 0.88 }),
+        new THREE.MeshStandardMaterial({ color: 0xc5d4e3, roughness: 0.88 })
+      ];
+      for (let i = 0; i < 130; i++) {
+        const w = 5.5 + (i * 7) % 9;
+        const d = 6 + (i * 5) % 9;
+        const h = 24 + ((i * 31) % 62);
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), silMats[i % 3]);
+        const spreadX = (i - 65) * 4.8 + Math.sin(i * 1.9) * 3;
+        const spreadZ = -((i * 13) % 75);
+        m.position.set(spreadX, h * 0.5, spreadZ);
+        distantSkylineGroup.add(m);
+      }
+
+      // 天空背景白云团 (还原图1天空右侧与中部的柔和白云层)
+      const cloudTex = getCloudSpriteTexture();
+      for (let c = 0; c < 18; c++) {
+        const sp = new THREE.Sprite(
+          new THREE.SpriteMaterial({ map: cloudTex, transparent: true, opacity: 0.72, depthWrite: false })
+        );
+        sp.position.set((c - 8.5) * 34, 82 + Math.sin(c * 0.8) * 18, -45 - (c % 3) * 15);
+        sp.scale.set(95, 42, 1);
+        distantSkylineGroup.add(sp);
+      }
+    }
+
+    // 俯冲穿云雾层 (海拔 1140m ~ 1380m，还原图2穿云朦胧感)
+    const cloudGroup = new THREE.Group();
+    scene.add(cloudGroup);
+    {
+      const cloudTex = getCloudSpriteTexture();
+      for (let i = 0; i < 38; i++) {
+        const mat = new THREE.SpriteMaterial({
+          map: cloudTex,
+          transparent: true,
+          opacity: 0.46,
+          depthWrite: false
+        });
+        const sp = new THREE.Sprite(mat);
+        const angle = (i / 38) * Math.PI * 2 + (i % 3) * 0.4;
+        const rad = 18 + (i % 6) * 26;
+        const y = 1140 + (i % 7) * 42;
+        sp.position.set(Math.cos(angle) * rad, y, Math.sin(angle) * rad - 10);
+        const sc = 65 + (i % 5) * 28;
+        sp.scale.set(sc, sc * 0.65, 1);
+        cloudGroup.add(sp);
+      }
+    }
+
+    // 图1中的半透明荧光绿抛物线瞄准光带 (高高跃起并精准落向高空第1组进化圆盘门!)
+    const arcRibbonMat = new THREE.MeshBasicMaterial({
+      color: 0x62f235,
+      transparent: true,
+      opacity: 0.62,
+      side: THREE.DoubleSide
+    });
+    let arcRibbonMesh = null;
+    function updateLaunchTrajectoryArc(startPos, launchVel, visible) {
+      if (arcRibbonMesh) {
+        scene.remove(arcRibbonMesh);
+        arcRibbonMesh.geometry.dispose();
+        arcRibbonMesh = null;
+      }
+      if (!visible) return;
+      const pts = [];
+      const g = -58;
+      for (let i = 0; i <= 26; i++) {
+        const t = i * 0.052;
+        const px = startPos.x + launchVel.x * t;
+        const py = startPos.y + launchVel.y * t + 0.5 * g * t * t;
+        const pz = startPos.z + launchVel.z * t;
+        pts.push(new THREE.Vector3(px, py, pz));
+      }
+      const curve = new THREE.CatmullRomCurve3(pts);
+      const geom = new THREE.TubeGeometry(curve, 28, 0.36, 8, false);
+      arcRibbonMesh = new THREE.Mesh(geom, arcRibbonMat);
+      scene.add(arcRibbonMesh);
+    }
+
+    // 俯冲瞄准垂直投影光圈
+    const aimReticleGroup = new THREE.Group();
+    const aimRing = new THREE.Mesh(
+      new THREE.RingGeometry(1.5, 2.15, 28),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.78, side: THREE.DoubleSide })
+    );
+    aimRing.rotation.x = -Math.PI / 2;
+    aimReticleGroup.add(aimRing);
+
+    const aimLaserGeom = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0, 40, 0)
+    ]);
+    const aimLaser = new THREE.Line(
+      aimLaserGeom,
+      new THREE.LineBasicMaterial({ color: 0xbef264, transparent: true, opacity: 0.35 })
+    );
+    aimReticleGroup.add(aimLaser);
+    aimReticleGroup.visible = false;
+    scene.add(aimReticleGroup);
+
+    // -------------------------------------------------------------------------
+    // 5.2 地面 3D 曼哈顿摩天楼群 (支持冲击波实时倒塌、震飞与废墟结算)
+    // -------------------------------------------------------------------------
+    const cityGroup = new THREE.Group();
+    scene.add(cityGroup);
+
+    const groundPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(920, 920),
+      new THREE.MeshStandardMaterial({ color: 0x1e2530, roughness: 0.92 })
+    );
+    groundPlane.rotation.x = -Math.PI / 2;
+    cityGroup.add(groundPlane);
+
+    const parkBlock = new THREE.Mesh(
+      new THREE.BoxGeometry(58, 0.8, 78),
+      new THREE.MeshStandardMaterial({ color: 0x4b6b3c, roughness: 0.85 })
+    );
+    parkBlock.position.set(78, 0.4, -12);
+    cityGroup.add(parkBlock);
+
+    const buildings = [];
+    function buildMetropolis() {
+      const facadeMats = [0, 1, 2, 3].map((idx) => {
+        const tex = getBuildingFacadeTexture(idx);
+        return new THREE.MeshStandardMaterial({
+          map: tex,
+          roughness: 0.55,
+          metalness: 0.14
+        });
+      });
+      const roofTopMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.65 });
+      const spireMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.3, metalness: 0.5 });
+
+      const blockStep = 24;
+      for (let gx = -8; gx <= 8; gx++) {
+        for (let gz = -8; gz <= 8; gz++) {
+          const bx = gx * blockStep;
+          const bz = gz * blockStep;
+
+          if (bx > 48 && bx < 108 && bz > -52 && bz < 28) continue;
+
+          const subCount = (Math.abs(gx) <= 4 && Math.abs(gz) <= 4) ? 2 : 1;
+          for (let s = 0; s < subCount; s++) {
+            const seed = Math.abs(gx * 73 + gz * 137 + s * 41);
+            const distCenter = Math.hypot(bx, bz);
+            const w = 7.5 + (seed % 7) * 1.15;
+            const d = 7.5 + ((seed >> 2) % 7) * 1.15;
+            const heightBoost = Math.max(0.35, 1.25 - distCenter / 210);
+            const h = (26 + (seed % 74)) * heightBoost;
+
+            const ox = bx + (subCount === 2 ? (s === 0 ? -4.5 : 4.8) : 0);
+            const oz = bz + ((seed % 5) - 2) * 1.3;
+
+            const bGroup = new THREE.Group();
+            bGroup.position.set(ox, 0, oz);
+
+            const mat = facadeMats[seed % facadeMats.length];
+            const tower = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+            tower.position.y = h * 0.5;
+            bGroup.add(tower);
+
+            const cap = new THREE.Mesh(new THREE.BoxGeometry(w * 0.58, 3.2, d * 0.58), roofTopMat);
+            cap.position.y = h + 1.6;
+            bGroup.add(cap);
+
+            if (seed % 11 === 0 && h > 55) {
+              const spire = new THREE.Mesh(new THREE.ConeGeometry(0.65, 22, 8), spireMat);
+              spire.position.y = h + 13;
+              bGroup.add(spire);
+            }
+
+            cityGroup.add(bGroup);
+            buildings.push({
+              mesh: bGroup,
+              baseX: ox,
+              baseZ: oz,
+              height: h,
+              destroyed: false,
+              delay: 0,
+              fallAxis: new THREE.Vector3(),
+              fallAngle: 0,
+              fallSpeed: 0,
+              sinkY: 0
+            });
+          }
+        }
+      }
+    }
+    buildMetropolis();
+
+    function resetBuildings() {
+      for (let i = 0; i < buildings.length; i++) {
+        const b = buildings[i];
+        b.destroyed = false;
+        b.fallAngle = 0;
+        b.sinkY = 0;
+        b.mesh.position.set(b.baseX, 0, b.baseZ);
+        b.mesh.rotation.set(0, 0, 0);
+        b.mesh.scale.set(1, 1, 1);
+      }
+    }
+
+    // =========================================================================
+    // 6. 高空进化圆盘门关卡生成器 (含图1天台前方可见的高空悬浮双门!)
+    // =========================================================================
+    const gatesGroup = new THREE.Group();
+    scene.add(gatesGroup);
+    let gateRows = [];
+
+    const goldRimMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xa16207,
+      emissiveIntensity: 0.22,
+      roughness: 0.28,
+      metalness: 0.45
+    });
+
+    function createGateDiscMesh(gateDef) {
+      const g = new THREE.Group();
+      const radius = gateDef.kind === 'evo' ? 7.6 : 6.4;
+      gateDef.radius = radius;
+
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.56, 14, 36), goldRimMat);
+      rim.rotation.x = Math.PI / 2;
+      g.add(rim);
+
+      const tex = getGateDiscTexture(gateDef.kind, gateDef.topText, gateDef.bottomText);
+      const discMat = new THREE.MeshBasicMaterial({
+        map: tex,
+        transparent: true,
+        opacity: 0.96,
+        side: THREE.DoubleSide
+      });
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(radius - 0.15, 36), discMat);
+      disc.rotation.x = -Math.PI / 2;
+      g.add(disc);
+
+      g.position.set(gateDef.x, gateDef.y, gateDef.z);
+      return g;
+    }
+
+    function buildLevelGates(levelIdx) {
+      while (gatesGroup.children.length > 0) {
+        gatesGroup.remove(gatesGroup.children[0]);
+      }
+      gateRows = [];
+
+      // 第0组门悬浮在 ROOF_Y + 13.5, Z = -20 (在图1天台视角中正好悬浮在蓝天半空，绿色抛物线顶端落入其中!)
+      // 第1组门在 ROOF_Y - 3.5, Z = -24 (在图1天台边缘地平线处露出半截，100%还原图1双层远景门细节!)
+      const layouts = [
+        [
+          {
+            y: ROOF_Y + 13.5, z: -20, moveAmp: 0,
+            gates: [
+              { x: -6.4, z: -20, kind: 'bad', op: 'add', val: -50, topText: '-50', bottomText: 'YEARS' },
+              { x: 6.4, z: -20, kind: 'good', op: 'add', val: 100, topText: '+100', bottomText: 'YEARS' }
+            ]
+          },
+          {
+            y: ROOF_Y - 4.0, z: -22, moveAmp: 0,
+            gates: [
+              { x: -6.4, z: -22, kind: 'good', op: 'add', val: 100, topText: '+100', bottomText: 'YEARS' },
+              { x: 6.4, z: -22, kind: 'bad', op: 'add', val: -50, topText: '-50', bottomText: 'YEARS' }
+            ]
+          },
+          {
+            y: 1275, z: 0, moveAmp: 0,
+            gates: [
+              { x: -7.0, z: 0, kind: 'bad', op: 'add', val: -50, topText: '-50', bottomText: 'YEARS' },
+              { x: 7.0, z: 0, kind: 'good', op: 'add', val: 100, topText: '+100', bottomText: 'YEARS' }
+            ]
+          },
+          {
+            y: 1085, z: 0, moveAmp: 0,
+            gates: [
+              { x: 6.2, z: -2.5, kind: 'evo', op: 'evo', val: 150, topText: 'EVO', bottomText: 'EVOLUTION' },
+              { x: -7.2, z: 2.0, kind: 'bad', op: 'add', val: -50, topText: '-50', bottomText: 'YEARS' }
+            ]
+          },
+          {
+            y: 890, z: 0, moveAmp: 0,
+            gates: [
+              { x: -6.8, z: 0, kind: 'bad', op: 'add', val: -50, topText: '-50', bottomText: 'YEARS' },
+              { x: 6.8, z: 0, kind: 'good', op: 'add', val: 100, topText: '+100', bottomText: 'YEARS' }
+            ]
+          },
+          {
+            y: 700, z: 0, moveAmp: 3.5,
+            gates: [
+              { x: 0, z: -3.5, kind: 'evo', op: 'evo', val: 150, topText: 'EVO', bottomText: 'EVOLUTION' },
+              { x: -7.2, z: 3.8, kind: 'good', op: 'add', val: 100, topText: '+100', bottomText: 'YEARS' },
+              { x: 7.2, z: 3.8, kind: 'bad', op: 'add', val: -50, topText: '-50', bottomText: 'YEARS' }
+            ]
+          },
+          {
+            y: 510, z: 0, moveAmp: 0,
+            gates: [
+              { x: -6.8, z: 0, kind: 'good', op: 'add', val: 100, topText: '+100', bottomText: 'YEARS' },
+              { x: 6.8, z: 0, kind: 'bad', op: 'add', val: -80, topText: '-80', bottomText: 'YEARS' }
+            ]
+          },
+          {
+            y: 325, z: 0, moveAmp: 4.5,
+            gates: [
+              { x: -6.5, z: 0, kind: 'bad', op: 'add', val: -100, topText: '-100', bottomText: 'YEARS' },
+              { x: 6.5, z: 0, kind: 'evo', op: 'evo', val: 200, topText: 'EVO', bottomText: 'EVOLUTION' }
+            ]
+          }
+        ],
+        [
+          {
+            y: ROOF_Y + 13.5, z: -20, moveAmp: 4.0,
+            gates: [
+              { x: -6.4, z: -20, kind: 'good', op: 'add', val: 100, topText: '+100', bottomText: 'YEARS' },
+              { x: 6.4, z: -20, kind: 'bad', op: 'add', val: -60, topText: '-60', bottomText: 'YEARS' }
+            ]
+          },
+          {
+            y: 1265, z: 0, moveAmp: 6.5,
+            gates: [
+              { x: -6.8, z: 0, kind: 'bad', op: 'add', val: -80, topText: '-80', bottomText: 'YEARS' },
+              { x: 6.8, z: 0, kind: 'good', op: 'add', val: 120, topText: '+120', bottomText: 'YEARS' }
+            ]
+          },
+          {
+            y: 1065, z: 0, moveAmp: 5.5,
+            gates: [
+              { x: 0, z: 0, kind: 'evo', op: 'evo', val: 160, topText: 'EVO', bottomText: 'EVOLUTION' },
+              { x: -11.5, z: 0, kind: 'bad', op: 'add', val: -100, topText: '-100', bottomText: 'YEARS' },
+              { x: 11.5, z: 0, kind: 'bad', op: 'add', val: -100, topText: '-100', bottomText: 'YEARS' }
+            ]
+          },
+          {
+            y: 865, z: 0, moveAmp: 7.5,
+            gates: [
+              { x: -6.8, z: -2, kind: 'good', op: 'add', val: 150, topText: '+150', bottomText: 'YEARS' },
+              { x: 6.8, z: 2, kind: 'bad', op: 'add', val: -90, topText: '-90', bottomText: 'YEARS' }
+            ]
+          },
+          {
+            y: 665, z: 0, moveAmp: 6.0,
+            gates: [
+              { x: -7.0, z: 0, kind: 'bad', op: 'add', val: -120, topText: '-120', bottomText: 'YEARS' },
+              { x: 7.0, z: 0, kind: 'evo', op: 'evo', val: 180, topText: 'EVO', bottomText: 'EVOLUTION' }
+            ]
+          },
+          {
+            y: 470, z: 0, moveAmp: 8.0,
+            gates: [
+              { x: -6.8, z: 0, kind: 'good', op: 'add', val: 150, topText: '+150', bottomText: 'YEARS' },
+              { x: 6.8, z: 0, kind: 'bad', op: 'add', val: -100, topText: '-100', bottomText: 'YEARS' }
+            ]
+          },
+          {
+            y: 290, z: 0, moveAmp: 6.5,
+            gates: [
+              { x: 0, z: 0, kind: 'evo', op: 'evo', val: 220, topText: 'EVO', bottomText: 'EVOLUTION' }
+            ]
+          }
+        ],
+        [
+          {
+            y: ROOF_Y + 13.5, z: -20, moveAmp: 5.5,
+            gates: [
+              { x: -6.6, z: -20, kind: 'bad', op: 'add', val: -100, topText: '-100', bottomText: 'YEARS' },
+              { x: 6.6, z: -20, kind: 'good', op: 'add', val: 150, topText: '+150', bottomText: 'YEARS' }
+            ]
+          },
+          {
+            y: 1270, z: 0, moveAmp: 8.0,
+            gates: [
+              { x: -8.0, z: -3, kind: 'bad', op: 'add', val: -120, topText: '-120', bottomText: 'YEARS' },
+              { x: 0, z: 3, kind: 'evo', op: 'evo', val: 180, topText: 'EVO', bottomText: 'EVOLUTION' },
+              { x: 8.0, z: -3, kind: 'bad', op: 'add', val: -120, topText: '-120', bottomText: 'YEARS' }
+            ]
+          },
+          {
+            y: 1070, z: 0, moveAmp: 9.0,
+            gates: [
+              { x: -7.0, z: 0, kind: 'good', op: 'add', val: 180, topText: '+180', bottomText: 'YEARS' },
+              { x: 7.0, z: 0, kind: 'bad', op: 'add', val: -150, topText: '-150', bottomText: 'YEARS' }
+            ]
+          },
+          {
+            y: 870, z: 0, moveAmp: 8.5,
+            gates: [
+              { x: -7.2, z: 0, kind: 'bad', op: 'add', val: -150, topText: '-150', bottomText: 'YEARS' },
+              { x: 7.2, z: 0, kind: 'evo', op: 'evo', val: 200, topText: 'EVO', bottomText: 'EVOLUTION' }
+            ]
+          },
+          {
+            y: 670, z: 0, moveAmp: 9.5,
+            gates: [
+              { x: 0, z: -3.5, kind: 'good', op: 'add', val: 200, topText: '+200', bottomText: 'YEARS' },
+              { x: -7.5, z: 3.5, kind: 'bad', op: 'add', val: -160, topText: '-160', bottomText: 'YEARS' },
+              { x: 7.5, z: 3.5, kind: 'bad', op: 'add', val: -160, topText: '-160', bottomText: 'YEARS' }
+            ]
+          },
+          {
+            y: 480, z: 0, moveAmp: 9.0,
+            gates: [
+              { x: -7.0, z: 0, kind: 'evo', op: 'evo', val: 240, topText: 'EVO', bottomText: 'EVOLUTION' },
+              { x: 7.0, z: 0, kind: 'bad', op: 'add', val: -200, topText: '-200', bottomText: 'YEARS' }
+            ]
+          },
+          {
+            y: 300, z: 0, moveAmp: 7.5,
+            gates: [
+              { x: 0, z: 0, kind: 'evo', op: 'evo', val: 260, topText: 'EVO', bottomText: 'EVOLUTION' }
+            ]
+          }
+        ]
+      ];
+
+      const chosen = layouts[levelIdx % layouts.length];
+      chosen.forEach((rowDef, rIdx) => {
+        const rowObj = {
+          y: rowDef.y,
+          moveAmp: rowDef.moveAmp || 0,
+          phase: rIdx * 1.4,
+          triggered: false,
+          items: []
+        };
+        rowDef.gates.forEach((gd) => {
+          const item = Object.assign({ y: rowDef.y, baseX: gd.x }, gd);
+          item.mesh = createGateDiscMesh(item);
+          gatesGroup.add(item.mesh);
+          rowObj.items.push(item);
+        });
+        gateRows.push(rowObj);
+      });
+    }
+
+    // =========================================================================
+    // 7. 粒子尾迹与大爆炸冲击波系统
+    // =========================================================================
+    const vfxGroup = new THREE.Group();
+    scene.add(vfxGroup);
+    const particles = [];
+    const shockRings = [];
+
+    function spawnTrailParticle(pos, colorHex, scaleMul) {
+      const mesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.46 * scaleMul, 8, 8),
+        new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.72 })
+      );
+      mesh.position.copy(pos);
+      mesh.position.x += (Math.random() - 0.5) * 0.65;
+      mesh.position.z += (Math.random() - 0.5) * 0.65;
+      vfxGroup.add(mesh);
+      particles.push({
+        mesh,
+        vel: new THREE.Vector3((Math.random() - 0.5) * 3, 14 + Math.random() * 10, (Math.random() - 0.5) * 3),
+        life: 0,
+        maxLife: 0.36 + Math.random() * 0.16,
+        grow: 1.8
+      });
+    }
+
+    function spawnGateBurst(pos, colorHex) {
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(1.5, 2.5, 32),
+        new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.92, side: THREE.DoubleSide })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.copy(pos);
+      vfxGroup.add(ring);
+      shockRings.push({ mesh: ring, speed: 34, life: 0, maxLife: 0.45 });
+    }
+
+    let blastDome = null;
+    function triggerCityExplosion(impactPos, tierCfg) {
+      const rad = tierCfg.blastRadius;
+
+      const mainRing = new THREE.Mesh(
+        new THREE.RingGeometry(2, 6.5, 48),
+        new THREE.MeshBasicMaterial({ color: tierCfg.flameColor, transparent: true, opacity: 0.95, side: THREE.DoubleSide })
+      );
+      mainRing.rotation.x = -Math.PI / 2;
+      mainRing.position.set(impactPos.x, 1.4, impactPos.z);
+      vfxGroup.add(mainRing);
+      shockRings.push({ mesh: mainRing, speed: rad * 1.45, life: 0, maxLife: 1.35 });
+
+      const secondRing = new THREE.Mesh(
+        new THREE.RingGeometry(1.5, 4.0, 48),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+      );
+      secondRing.rotation.x = -Math.PI / 2;
+      secondRing.position.set(impactPos.x, 2.2, impactPos.z);
+      vfxGroup.add(secondRing);
+      shockRings.push({ mesh: secondRing, speed: rad * 1.85, life: 0, maxLife: 1.0 });
+
+      if (blastDome) {
+        vfxGroup.remove(blastDome);
+        blastDome.geometry.dispose();
+      }
+      blastDome = new THREE.Mesh(
+        new THREE.SphereGeometry(1, 32, 24, 0, Math.PI * 2, 0, Math.PI * 0.52),
+        new THREE.MeshBasicMaterial({
+          color: tierCfg.flameColor,
+          transparent: true,
+          opacity: 0.72,
+          side: THREE.DoubleSide
+        })
+      );
+      blastDome.position.set(impactPos.x, 0, impactPos.z);
+      blastDome.userData = { life: 0, maxRadius: rad * 0.58 };
+      vfxGroup.add(blastDome);
+
+      const debrisCount = Math.min(75, 24 + tierCfg.id * 9);
+      for (let i = 0; i < debrisCount; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 25 + Math.random() * (rad * 0.85);
+        const isFire = i % 2 === 0;
+        const pMesh = new THREE.Mesh(
+          isFire ? new THREE.SphereGeometry(2.2 + Math.random() * 2.5, 10, 10) : new THREE.BoxGeometry(2.4, 2.4, 2.4),
+          new THREE.MeshBasicMaterial({
+            color: isFire ? tierCfg.flameColor : 0x94a3b8,
+            transparent: true,
+            opacity: 0.9
+          })
+        );
+        pMesh.position.set(impactPos.x, 3, impactPos.z);
+        vfxGroup.add(pMesh);
+        particles.push({
+          mesh: pMesh,
+          vel: new THREE.Vector3(Math.cos(ang) * spd, 38 + Math.random() * 75, Math.sin(ang) * spd),
+          gravity: -95,
+          life: 0,
+          maxLife: 1.3 + Math.random() * 0.8,
+          grow: isFire ? 1.6 : 0.9
+        });
+      }
+
+      let destroyedCount = 0;
+      buildings.forEach((b) => {
+        const dx = b.baseX - impactPos.x;
+        const dz = b.baseZ - impactPos.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist <= rad) {
+          b.destroyed = true;
+          destroyedCount++;
+          b.delay = dist / (rad * 1.45);
+          const dir = new THREE.Vector3(dx || 0.1, 0, dz || 0.1).normalize();
+          b.fallAxis.set(dir.z, 0, -dir.x).normalize();
+          const intensity = 1 - (dist / rad) * 0.65;
+          b.fallSpeed = (1.6 + Math.random() * 1.1) * intensity;
+        }
+      });
+
+      return destroyedCount;
+    }
+
+    function clearVFX() {
+      particles.forEach((p) => vfxGroup.remove(p.mesh));
+      particles.length = 0;
+      shockRings.forEach((r) => vfxGroup.remove(r.mesh));
+      shockRings.length = 0;
+      if (blastDome) {
+        vfxGroup.remove(blastDome);
+        blastDome = null;
+      }
+    }
+
+    // =========================================================================
+    // 8. 游戏核心状态机、存档升级与相机控制系统
+    // =========================================================================
+    const SaveState = {
+      coins: 0,
+      startLvl: 1,
+      chargeLvl: 1,
+      gateLvl: 1,
+      load() {
+        try {
+          const raw = localStorage.getItem('bomb_evo_3d_save_v1');
+          if (raw) {
+            const d = JSON.parse(raw);
+            this.coins = Number(d.coins) || 0;
+            this.startLvl = Math.max(1, Number(d.startLvl) || 1);
+            this.chargeLvl = Math.max(1, Number(d.chargeLvl) || 1);
+            this.gateLvl = Math.max(1, Number(d.gateLvl) || 1);
+          }
+        } catch (e) {}
+      },
+      save() {
+        try {
+          localStorage.setItem('bomb_evo_3d_save_v1', JSON.stringify({
+            coins: this.coins,
+            startLvl: this.startLvl,
+            chargeLvl: this.chargeLvl,
+            gateLvl: this.gateLvl
+          }));
+        } catch (e) {}
+      },
+      getBaseYear() {
+        return 1950 + (this.startLvl - 1) * 50;
+      },
+      getMaxChargeBonus() {
+        return 60 + (this.chargeLvl - 1) * 40;
+      },
+      getGateMultiplier() {
+        return 1 + (this.gateLvl - 1) * 0.2;
+      }
+    };
+    SaveState.load();
+
+    const Game = {
+      phase: 'CHARGE',
+      levelIdx: 0,
+      adOverlayOn: true,
+      freeCamMode: false,
+
+      year: 1950,
+      tierId: 1,
+      bombHolder: new THREE.Group(),
+      bombVisual: null,
+      morphScale: 1,
+      wrongGateTimer: 0,
+
+      isPulling: false,
+      keyCharging: false,
+      pullStartClient: { x: 0, y: 0 },
+      pullOffset: { x: 0, z: 0 },
+      chargePower: 0,
+      ropeSnapTime: 0,
+
+      pos: new THREE.Vector3(0, ROOF_Y + 2.55, BOMB_REST_Z),
+      vel: new THREE.Vector3(0, 0, 0),
+      steerTarget: { x: 0, z: 0 },
+      keys: { left: false, right: false, up: false, down: false },
+
+      camPos: new THREE.Vector3(0, ROOF_Y + 14.5, 56),
+      camLook: new THREE.Vector3(0, ROOF_Y + 2.8, 4),
+      orbit: {
+        dragging: false,
+        panning: false,
+        lastX: 0,
+        lastY: 0,
+        yaw: 0.45,
+        pitch: 0.62,
+        dist: 145,
+        target: new THREE.Vector3(0, 0, 0)
+      },
+      diveZoomOffset: 0,
+      shakeTime: 0,
+      shakePower: 0,
+      impactElapsed: 0
+    };
+    scene.add(Game.bombHolder);
+
+    const UI = {
+      tierDot: document.getElementById('tier-color-dot'),
+      year: document.getElementById('hud-year'),
+      tierName: document.getElementById('hud-tier-name'),
+      altitude: document.getElementById('hud-altitude'),
+      coins: document.getElementById('hud-coins'),
+      altFill: document.getElementById('altitude-fill'),
+      adBannerWrap: document.getElementById('ad-banner-wrap'),
+      adSubWrap: document.getElementById('ad-sub-wrap'),
+      adTopText: document.getElementById('ad-top-text'),
+      adSubText: document.getElementById('ad-sub-text'),
+      chargeUI: document.getElementById('charge-ui'),
+      chargePct: document.getElementById('charge-pct-label'),
+      chargeFill: document.getElementById('charge-bar-fill'),
+      freeCamTip: document.getElementById('free-cam-tip'),
+      floatingLayer: document.getElementById('floating-layer'),
+      resultPanel: document.getElementById('result-panel'),
+      resultBody: document.getElementById('result-body'),
+      btnToggleResult: document.getElementById('btn-toggle-result-body'),
+      resTitle: document.getElementById('res-title'),
+      resRadius: document.getElementById('res-radius'),
+      resBuildings: document.getElementById('res-buildings'),
+      resReward: document.getElementById('res-reward'),
+      upgStartLvl: document.getElementById('upg-start-lvl'),
+      upgStartCost: document.getElementById('upg-start-cost'),
+      upgChargeLvl: document.getElementById('upg-charge-lvl'),
+      upgChargeCost: document.getElementById('upg-charge-cost'),
+      upgGateLvl: document.getElementById('upg-gate-lvl'),
+      upgGateCost: document.getElementById('upg-gate-cost'),
+      levelSelect: document.getElementById('level-select'),
+      btnCamMode: document.getElementById('btn-cam-mode'),
+      btnAdOverlay: document.getElementById('btn-ad-overlay'),
+      btnAudio: document.getElementById('btn-audio')
+    };
+
+    function setAdCaption(topMsg, subMsg, speakVoice) {
+      UI.adTopText.textContent = topMsg;
+      UI.adSubText.textContent = subMsg;
+      if (speakVoice && Game.adOverlayOn) {
+        SoundFX.speak(subMsg);
+      }
+    }
+
+    function spawnFloatingText(worldPos, text, colorHex) {
+      const v = worldPos.clone().project(camera);
+      if (v.z > 1) return;
+      const sx = (v.x * 0.5 + 0.5) * window.innerWidth;
+      const sy = (-v.y * 0.5 + 0.5) * window.innerHeight;
+      const el = document.createElement('div');
+      el.className = 'floating-tag ad-stroke-text';
+      el.style.left = `${sx}px`;
+      el.style.top = `${sy}px`;
+      el.style.color = colorHex;
+      el.textContent = text;
+      UI.floatingLayer.appendChild(el);
+      setTimeout(() => {
+        if (el.parentNode) el.parentNode.removeChild(el);
+      }, 1100);
+    }
+
+    function rebuildBombModelIfNeeded(force) {
+      const tier = getTierForYear(Game.year);
+      if (force || tier.id !== Game.tierId || !Game.bombVisual) {
+        const prevTier = Game.tierId;
+        Game.tierId = tier.id;
+        if (Game.bombVisual) {
+          Game.bombHolder.remove(Game.bombVisual);
+        }
+        Game.bombVisual = buildBombVisualGroup(tier.id);
+        Game.bombHolder.add(Game.bombVisual);
+        if (!force && tier.id !== prevTier) {
+          Game.morphScale = 1.38;
+        }
+      }
+      const flame = Game.bombVisual.getObjectByName('thrusterFlame');
+      if (flame) {
+        flame.visible = (Game.phase === 'ARC' || Game.phase === 'DIVE');
+      }
+      updateHUD();
+    }
+
+    function updateHUD() {
+      const tier = getTierForYear(Game.year);
+      UI.year.textContent = `${Math.round(Game.year)} AD`;
+      UI.tierName.textContent = tier.name;
+      UI.tierDot.style.backgroundColor = tier.badgeColor;
+      UI.tierDot.style.boxShadow = `0 0 10px ${tier.badgeColor}`;
+
+      const alt = Math.max(0, Math.round(Game.pos.y));
+      UI.altitude.textContent = `${alt}m`;
+      UI.coins.textContent = `${SaveState.coins}`;
+      const pct = Math.max(0, Math.min(100, (Game.pos.y / ROOF_Y) * 100));
+      UI.altFill.style.height = `${pct}%`;
+    }
+
+    function refreshUpgradeCards() {
+      const costStart = SaveState.startLvl * 150;
+      const costCharge = SaveState.chargeLvl * 150;
+      const costGate = SaveState.gateLvl * 200;
+
+      UI.upgStartLvl.textContent = `Lv.${SaveState.startLvl} (${SaveState.getBaseYear()})`;
+      UI.upgStartCost.textContent = `💰 ${costStart}`;
+
+      UI.upgChargeLvl.textContent = `Lv.${SaveState.chargeLvl} (+${SaveState.getMaxChargeBonus()}年)`;
+      UI.upgChargeCost.textContent = `💰 ${costCharge}`;
+
+      UI.upgGateLvl.textContent = `Lv.${SaveState.gateLvl} (${Math.round(SaveState.getGateMultiplier() * 100)}%)`;
+      UI.upgGateCost.textContent = `💰 ${costGate}`;
+      UI.coins.textContent = `${SaveState.coins}`;
+    }
+
+    function computeLaunchVelocity() {
+      const p = Game.chargePower > 0.02 ? Game.chargePower : 0.62;
+      // 默认微偏右上方高抛弧线，正好高高跃过半空并落在右侧绿色 (+100 YEARS) 圆门上，完美复刻图1绿色弧线!
+      const defaultAimX = Game.chargePower > 0.02 ? -Game.pullOffset.x * 2.1 : 4.2;
+      return new THREE.Vector3(
+        defaultAimX,
+        32 + p * 11,
+        -(34 + p * 12)
+      );
+    }
+
+    function resetRun() {
+      clearVFX();
+      resetBuildings();
+      buildLevelGates(Game.levelIdx);
+
+      Game.phase = 'CHARGE';
+      Game.year = SaveState.getBaseYear();
+      Game.isPulling = false;
+      Game.keyCharging = false;
+      Game.pullOffset.x = 0;
+      Game.pullOffset.z = 0;
+      Game.chargePower = 0;
+      Game.wrongGateTimer = 0;
+      Game.morphScale = 1;
+      Game.diveZoomOffset = 0;
+      Game.impactElapsed = 0;
+
+      Game.pos.set(0, ROOF_Y + 2.55, BOMB_REST_Z);
+      Game.vel.set(0, 0, 0);
+      Game.steerTarget.x = 0;
+      Game.steerTarget.z = 0;
+
+      Game.bombHolder.visible = true;
+      Game.bombHolder.position.copy(Game.pos);
+      Game.bombHolder.rotation.set(0, 0, 0);
+
+      rebuildBombModelIfNeeded(true);
+      updateSlingRope(Game.pos.x, ROOF_Y + 2.45, Game.pos.z);
+
+      const previewVel = computeLaunchVelocity();
+      updateLaunchTrajectoryArc(
+        new THREE.Vector3(0, ROOF_Y + 4.9, BOMB_REST_Z),
+        previewVel,
+        true
+      );
+      aimReticleGroup.visible = false;
+
+      // 相机采用图1同款略带俯视的天台构图：清晰呈现灰色天台全貌、完整生化绿弹、半空悬浮圆盘门与绿色高抛弧线!
+      Game.camPos.set(0, ROOF_Y + 14.8, 56.5);
+      Game.camLook.set(0, ROOF_Y + 4.2, 2);
+      camera.position.copy(Game.camPos);
+      camera.lookAt(Game.camLook);
+
+      distantSkylineGroup.visible = true;
+      UI.chargeUI.classList.remove('hidden');
+      UI.resultPanel.classList.add('hidden');
+      UI.chargeFill.style.width = '0%';
+      UI.chargePct.textContent = '0% (待拉弓)';
+
+      SoundFX.lastSpoken = '';
+      setAdCaption('给我们的炸弹充电', '正在为炸弹充电', false);
+      updateHUD();
+    }
+
+    function launchBombFromSlingshot() {
+      if (Game.phase !== 'CHARGE') return;
+      if (Game.chargePower < 0.08) Game.chargePower = 0.65;
+
+      const bonusYears = Math.round(Game.chargePower * SaveState.getMaxChargeBonus());
+      if (bonusYears > 0) {
+        Game.year += bonusYears;
+        spawnFloatingText(Game.pos.clone().add(new THREE.Vector3(0, 3.5, 0)), `⚡ 充能 +${bonusYears} YEARS`, '#a3e635');
+      }
+
+      Game.vel.copy(computeLaunchVelocity());
+      Game.phase = 'ARC';
+      Game.isPulling = false;
+      Game.keyCharging = false;
+      Game.ropeSnapTime = 0.45;
+      Game.steerTarget.x = Game.vel.x * 0.9;
+      Game.steerTarget.z = -20;
+
+      updateLaunchTrajectoryArc(Game.pos, Game.vel, false);
+      UI.chargeUI.classList.add('hidden');
+      rebuildBombModelIfNeeded(false);
+
+      SoundFX.playLaunch();
+      setAdCaption('再加100年再加100年', '再加一百年 再加一百年', true);
+    }
+
+    // =========================================================================
+    // 9. 交互控制：鼠标/触屏拉弓、俯冲指哪飞哪操控、键盘与自由360°视角
+    // =========================================================================
+    const canvasEl = renderer.domElement;
+
+    function updateSteerFromPointer(clientX, clientY) {
+      const nx = (clientX / window.innerWidth) * 2 - 1;
+      const ny = (clientY / window.innerHeight) * 2 - 1;
+      Game.steerTarget.x = THREE.MathUtils.clamp(nx * 18, -17, 17);
+      Game.steerTarget.z = THREE.MathUtils.clamp(ny * 12, -13, 13);
+    }
+
+    canvasEl.addEventListener('pointerdown', (e) => {
+      SoundFX.init();
+      if (e.button === 2 || Game.freeCamMode || Game.phase === 'IMPACT') {
+        Game.orbit.dragging = true;
+        Game.orbit.panning = (e.button === 2);
+        Game.orbit.lastX = e.clientX;
+        Game.orbit.lastY = e.clientY;
+        if (Game.freeCamMode && Game.phase !== 'IMPACT') {
+          Game.orbit.target.copy(Game.pos);
+        }
+        return;
+      }
+
+      if (Game.phase === 'CHARGE') {
+        Game.isPulling = true;
+        Game.pullStartClient.x = e.clientX;
+        Game.pullStartClient.y = e.clientY;
+      } else if (Game.phase === 'ARC' || Game.phase === 'DIVE') {
+        updateSteerFromPointer(e.clientX, e.clientY);
+      }
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (Game.orbit.dragging) {
+        const dx = e.clientX - Game.orbit.lastX;
+        const dy = e.clientY - Game.orbit.lastY;
+        Game.orbit.lastX = e.clientX;
+        Game.orbit.lastY = e.clientY;
+
+        if (Game.orbit.panning) {
+          const panScale = Game.orbit.dist * 0.0018;
+          Game.orbit.target.x -= dx * panScale;
+          Game.orbit.target.z -= dy * panScale;
+        } else {
+          Game.orbit.yaw -= dx * 0.0075;
+          Game.orbit.pitch = THREE.MathUtils.clamp(Game.orbit.pitch + dy * 0.0065, 0.12, 1.48);
+        }
+        return;
+      }
+
+      if (Game.phase === 'CHARGE' && Game.isPulling) {
+        const dx = e.clientX - Game.pullStartClient.x;
+        const dy = e.clientY - Game.pullStartClient.y;
+        const pullZ = THREE.MathUtils.clamp(dy * 0.065, 0, MAX_PULL_DIST);
+        const pullX = THREE.MathUtils.clamp(dx * 0.045, -7.5, 7.5);
+        const prevPct = Math.floor(Game.chargePower * 10);
+
+        Game.pullOffset.x = pullX;
+        Game.pullOffset.z = pullZ;
+        Game.chargePower = THREE.MathUtils.clamp(pullZ / MAX_PULL_DIST, 0, 1);
+
+        if (Math.floor(Game.chargePower * 10) !== prevPct) {
+          SoundFX.playChargeTick(Game.chargePower);
+        }
+      } else if ((Game.phase === 'ARC' || Game.phase === 'DIVE') && !Game.freeCamMode) {
+        updateSteerFromPointer(e.clientX, e.clientY);
+      }
+    });
+
+    window.addEventListener('pointerup', () => {
+      if (Game.orbit.dragging) {
+        Game.orbit.dragging = false;
+        return;
+      }
+      if (Game.phase === 'CHARGE' && Game.isPulling) {
+        launchBombFromSlingshot();
+      }
+    });
+
+    canvasEl.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    canvasEl.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      if (Game.freeCamMode || Game.phase === 'IMPACT') {
+        Game.orbit.dist = THREE.MathUtils.clamp(Game.orbit.dist + e.deltaY * 0.16, 22, 520);
+      } else if (Game.phase === 'DIVE' || Game.phase === 'ARC') {
+        Game.diveZoomOffset = THREE.MathUtils.clamp(Game.diveZoomOffset + e.deltaY * 0.04, -16, 36);
+      }
+    }, { passive: false });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' && Game.phase === 'CHARGE') {
+        e.preventDefault();
+        SoundFX.init();
+        Game.keyCharging = true;
+      }
+      if (e.code === 'KeyA' || e.code === 'ArrowLeft') Game.keys.left = true;
+      if (e.code === 'KeyD' || e.code === 'ArrowRight') Game.keys.right = true;
+      if (e.code === 'KeyW' || e.code === 'ArrowUp') Game.keys.up = true;
+      if (e.code === 'KeyS' || e.code === 'ArrowDown') Game.keys.down = true;
+      if (e.code === 'KeyR') resetRun();
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'Space' && Game.phase === 'CHARGE' && Game.keyCharging) {
+        launchBombFromSlingshot();
+      }
+      if (e.code === 'KeyA' || e.code === 'ArrowLeft') Game.keys.left = false;
+      if (e.code === 'KeyD' || e.code === 'ArrowRight') Game.keys.right = false;
+      if (e.code === 'KeyW' || e.code === 'ArrowUp') Game.keys.up = false;
+      if (e.code === 'KeyS' || e.code === 'ArrowDown') Game.keys.down = false;
+    });
+
+    UI.levelSelect.addEventListener('change', () => {
+      Game.levelIdx = Number(UI.levelSelect.value) || 0;
+      resetRun();
+    });
+
+    UI.btnCamMode.addEventListener('click', () => {
+      Game.freeCamMode = !Game.freeCamMode;
+      UI.btnCamMode.textContent = Game.freeCamMode ? '视角: 自由360°' : '视角: 跟随';
+      UI.freeCamTip.classList.toggle('hidden', !Game.freeCamMode);
+      if (Game.freeCamMode) {
+        Game.orbit.target.copy(Game.pos);
+        Game.orbit.dist = Game.phase === 'CHARGE' ? 38 : 65;
+        Game.orbit.pitch = 0.55;
+        Game.orbit.yaw = 0.35;
+      }
+    });
+
+    UI.btnAdOverlay.addEventListener('click', () => {
+      Game.adOverlayOn = !Game.adOverlayOn;
+      UI.btnAdOverlay.textContent = Game.adOverlayOn ? '广告字幕: 开' : '广告字幕: 关';
+      UI.adBannerWrap.classList.toggle('hidden', !Game.adOverlayOn);
+      UI.adSubWrap.classList.toggle('hidden', !Game.adOverlayOn);
+    });
+
+    UI.btnAudio.addEventListener('click', () => {
+      SoundFX.enabled = !SoundFX.enabled;
+      UI.btnAudio.textContent = SoundFX.enabled ? '音效/配音: 开' : '音效/配音: 关';
+      if (!SoundFX.enabled && 'speechSynthesis' in window) {
+        try { window.speechSynthesis.cancel(); } catch (e) {}
+      }
+    });
+
+    document.getElementById('btn-restart-top').addEventListener('click', () => resetRun());
+    document.getElementById('btn-play-again').addEventListener('click', () => resetRun());
+    document.getElementById('btn-next-level').addEventListener('click', () => {
+      Game.levelIdx = (Game.levelIdx + 1) % 3;
+      UI.levelSelect.value = String(Game.levelIdx);
+      resetRun();
+    });
+
+    UI.btnToggleResult.addEventListener('click', () => {
+      const hidden = UI.resultBody.classList.toggle('hidden');
+      UI.btnToggleResult.textContent = hidden ? '展开面板' : '收起面板';
+    });
+
+    document.getElementById('btn-upg-start').addEventListener('click', () => {
+      const cost = SaveState.startLvl * 150;
+      if (SaveState.coins >= cost) {
+        SaveState.coins -= cost;
+        SaveState.startLvl++;
+        SaveState.save();
+        refreshUpgradeCards();
+        SoundFX.playGate('good');
+      }
+    });
+
+    document.getElementById('btn-upg-charge').addEventListener('click', () => {
+      const cost = SaveState.chargeLvl * 150;
+      if (SaveState.coins >= cost) {
+        SaveState.coins -= cost;
+        SaveState.chargeLvl++;
+        SaveState.save();
+        refreshUpgradeCards();
+        SoundFX.playGate('good');
+      }
+    });
+
+    document.getElementById('btn-upg-gate').addEventListener('click', () => {
+      const cost = SaveState.gateLvl * 200;
+      if (SaveState.coins >= cost) {
+        SaveState.coins -= cost;
+        SaveState.gateLvl++;
+        SaveState.save();
+        refreshUpgradeCards();
+        SoundFX.playGate('good');
+      }
+    });
+
+    // =========================================================================
+    // 10. 进化门碰撞判定与广告经典台词触发逻辑
+    // =========================================================================
+    function applyGateEffect(item) {
+      const prevTierId = Game.tierId;
+      if (item.op === 'evo') {
+        const nextTierIdx = Math.min(BOMB_TIERS.length - 1, prevTierId + 1);
+        const targetYear = Math.max(
+          Game.year + Math.round(item.val * SaveState.getGateMultiplier()),
+          BOMB_TIERS[nextTierIdx].minYear + 20
+        );
+        const diff = Math.round(targetYear - Game.year);
+        Game.year = targetYear;
+        Game.wrongGateTimer = 0;
+        SoundFX.playGate('evo');
+        spawnGateBurst(item.mesh.position, 0xfacc15);
+        spawnFloatingText(Game.pos, `⚡ EVOLUTION +${diff}年!`, '#fde047');
+      } else if (item.val >= 0) {
+        const gain = Math.round(item.val * SaveState.getGateMultiplier());
+        Game.year += gain;
+        Game.wrongGateTimer = 0;
+        SoundFX.playGate('good');
+        spawnGateBurst(item.mesh.position, 0x4ade80);
+        spawnFloatingText(Game.pos, `+${gain} YEARS`, '#4ade80');
+      } else {
+        Game.year += item.val;
+        Game.wrongGateTimer = 2.6;
+        SoundFX.playGate('bad');
+        spawnGateBurst(item.mesh.position, 0xf43f5e);
+        spawnFloatingText(Game.pos, `${item.val} YEARS`, '#fb7185');
+      }
+
+      rebuildBombModelIfNeeded(false);
+
+      if (item.val < 0) {
+        setAdCaption('哦，不，那是错误的大门进化', '那是错误的通道', true);
+      } else if (Game.tierId >= 4 || Game.pos.y < 620) {
+        setAdCaption('我们就快到了', '再加一百年 又一次进化', true);
+      } else if (Game.tierId === 3) {
+        setAdCaption('这是来自未来的炸弹', '这是来自未来的炸弹', true);
+      } else {
+        setAdCaption('再加100年再加100年', '再加一百年 再加一百年', true);
+      }
+    }
+
+    function checkGateCollisions(prevY, currY) {
+      for (let i = 0; i < gateRows.length; i++) {
+        const row = gateRows[i];
+        if (row.triggered) continue;
+        // 仅在炸弹从上往下坠落穿过该门高度时判定 (抛物线上升段不误触)
+        if (Game.vel.y < 0 && prevY >= row.y && currY <= row.y) {
+          let hitItem = null;
+          let bestDist = Infinity;
+          for (let j = 0; j < row.items.length; j++) {
+            const it = row.items[j];
+            const dist = Math.hypot(Game.pos.x - it.mesh.position.x, Game.pos.z - it.mesh.position.z);
+            if (dist <= it.radius + 1.5 && dist < bestDist) {
+              bestDist = dist;
+              hitItem = it;
+            }
+          }
+          row.triggered = true;
+          if (hitItem) {
+            hitItem.mesh.visible = false;
+            applyGateEffect(hitItem);
+          }
+        }
+      }
+    }
+
+    // =========================================================================
+    // 11. 主循环：物理更新、海拔大气过渡、建筑倒塌动画与渲染
+    // =========================================================================
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.elapsedTime;
+
+      gateRows.forEach((row) => {
+        if (row.moveAmp > 0 && !row.triggered) {
+          const offset = Math.sin(elapsed * 2.1 + row.phase) * row.moveAmp;
+          row.items.forEach((it) => {
+            it.mesh.position.x = it.baseX + offset;
+          });
+        }
+      });
+
+      if (Game.bombVisual) {
+        Game.morphScale = THREE.MathUtils.lerp(Game.morphScale, 1.0, dt * 8);
+        Game.bombVisual.scale.setScalar(Game.morphScale);
+
+        const gyroA = Game.bombVisual.getObjectByName('gyroA');
+        const gyroB = Game.bombVisual.getObjectByName('gyroB');
+        if (gyroA) gyroA.rotation.x += dt * 3.8;
+        if (gyroB) gyroB.rotation.z -= dt * 4.4;
+
+        const flame = Game.bombVisual.getObjectByName('thrusterFlame');
+        if (flame && flame.visible) {
+          const flicker = 0.88 + Math.sin(elapsed * 48) * 0.16;
+          flame.scale.set(1, flicker, 1);
+        }
+      }
+
+      if (Game.phase === 'CHARGE') {
+        if (Game.keyCharging) {
+          const prevPct = Math.floor(Game.chargePower * 10);
+          Game.chargePower = Math.min(1, Game.chargePower + dt * 0.85);
+          Game.pullOffset.z = Game.chargePower * MAX_PULL_DIST;
+          if (Math.floor(Game.chargePower * 10) !== prevPct) {
+            SoundFX.playChargeTick(Game.chargePower);
+          }
+        }
+
+        Game.pos.set(Game.pullOffset.x, ROOF_Y + 2.55, BOMB_REST_Z + Game.pullOffset.z);
+        Game.bombHolder.position.copy(Game.pos);
+        Game.bombHolder.rotation.set(-0.2 * Game.chargePower, 0, -Game.pullOffset.x * 0.03);
+
+        updateSlingRope(Game.pos.x, ROOF_Y + 2.45, Game.pos.z);
+
+        const launchV = computeLaunchVelocity();
+        updateLaunchTrajectoryArc(
+          new THREE.Vector3(Game.pos.x, ROOF_Y + 4.9, Game.pos.z),
+          launchV,
+          true
+        );
+
+        const pctNum = Math.round(Game.chargePower * 100);
+        UI.chargeFill.style.width = `${pctNum}%`;
+        const bonusY = Math.round(Game.chargePower * SaveState.getMaxChargeBonus());
+        UI.chargePct.textContent = pctNum > 0 ? `${pctNum}% (充能 +${bonusY}年)` : '0% (待拉弓)';
+      } else if (Game.phase === 'ARC' || Game.phase === 'DIVE') {
+        if (Game.ropeSnapTime > 0) {
+          Game.ropeSnapTime = Math.max(0, Game.ropeSnapTime - dt);
+          const osc = Math.sin(Game.ropeSnapTime * 45) * Game.ropeSnapTime * 7.5;
+          updateSlingRope(0, ROOF_Y + 3.35, SLING_POST_Z + osc);
+        }
+
+        const keySpeed = 24 * dt;
+        if (Game.keys.left) Game.steerTarget.x = THREE.MathUtils.clamp(Game.steerTarget.x - keySpeed, -17, 17);
+        if (Game.keys.right) Game.steerTarget.x = THREE.MathUtils.clamp(Game.steerTarget.x + keySpeed, -17, 17);
+        if (Game.keys.up) Game.steerTarget.z = THREE.MathUtils.clamp(Game.steerTarget.z - keySpeed, -13, 13);
+        if (Game.keys.down) Game.steerTarget.z = THREE.MathUtils.clamp(Game.steerTarget.z + keySpeed, -13, 13);
+
+        const prevY = Game.pos.y;
+
+        if (Game.phase === 'ARC') {
+          Game.vel.y -= 58 * dt;
+          Game.pos.x = THREE.MathUtils.lerp(Game.pos.x, Game.steerTarget.x, dt * 4.5);
+          Game.pos.y += Game.vel.y * dt;
+          Game.pos.z += Game.vel.z * dt;
+
+          const pitchT = THREE.MathUtils.clamp((26 - Game.vel.y) / 52, 0, 1);
+          Game.bombHolder.rotation.x = -pitchT * Math.PI;
+
+          checkGateCollisions(prevY, Game.pos.y);
+
+          if (Game.vel.y <= -20 && Game.pos.y < ROOF_Y - 12) {
+            Game.phase = 'DIVE';
+            Game.steerTarget.z = 0;
+            distantSkylineGroup.visible = false;
+          }
+        } else {
+          const targetFallSpeed = -82 - Game.tierId * 4.5;
+          Game.vel.y = THREE.MathUtils.lerp(Game.vel.y, targetFallSpeed, dt * 2.5);
+          Game.pos.y += Game.vel.y * dt;
+
+          const prevX = Game.pos.x;
+          const prevZ = Game.pos.z;
+          Game.pos.x = THREE.MathUtils.lerp(Game.pos.x, Game.steerTarget.x, dt * 7.5);
+          Game.pos.z = THREE.MathUtils.lerp(Game.pos.z, Game.steerTarget.z, dt * 6.5);
+
+          const vx = (Game.pos.x - prevX) / Math.max(dt, 0.001);
+          const vz = (Game.pos.z - prevZ) / Math.max(dt, 0.001);
+
+          Game.bombHolder.rotation.x = -Math.PI + THREE.MathUtils.clamp(vz * 0.018, -0.32, 0.32);
+          Game.bombHolder.rotation.z = THREE.MathUtils.clamp(vx * 0.02, -0.36, 0.36);
+          Game.bombHolder.rotation.y += dt * 1.4;
+
+          checkGateCollisions(prevY, Game.pos.y);
+        }
+
+        Game.bombHolder.position.copy(Game.pos);
+
+        if (Game.wrongGateTimer > 0) Game.wrongGateTimer -= dt;
+        const tierCfg = getTierForYear(Game.year);
+        const trailCol = Game.wrongGateTimer > 0 ? 0xe11d84 : tierCfg.trailColor;
+        const tailWorldPos = Game.pos.clone().add(new THREE.Vector3(0, 3.2, 0));
+        spawnTrailParticle(tailWorldPos, trailCol, Game.wrongGateTimer > 0 ? 1.45 : 1.0);
+
+        const nextRow = gateRows.find((r) => !r.triggered && r.y < Game.pos.y);
+        if (nextRow) {
+          aimReticleGroup.visible = true;
+          aimReticleGroup.position.set(Game.pos.x, nextRow.y + 0.25, Game.pos.z);
+          const distY = Math.max(1, Game.pos.y - nextRow.y);
+          aimLaser.geometry.setFromPoints([
+            new THREE.Vector3(0, 0, 0),
+            new THREE.Vector3(0, Math.min(distY, 120), 0)
+          ]);
+        } else {
+          aimReticleGroup.visible = true;
+          aimReticleGroup.position.set(Game.pos.x, 0.6, Game.pos.z);
+        }
+
+        if (Game.pos.y < 300 && Game.pos.y > 260 && UI.adTopText.textContent !== '我们就快到了') {
+          setAdCaption('我们就快到了', '即将抵达城市中心！', true);
+        }
+
+        if (Game.pos.y <= 3.5) {
+          Game.pos.y = 0;
+          Game.phase = 'IMPACT';
+          Game.bombHolder.visible = false;
+          aimReticleGroup.visible = false;
+
+          const finalTier = getTierForYear(Game.year);
+          const destroyed = triggerCityExplosion(Game.pos, finalTier);
+          SoundFX.playExplosion(finalTier.id + 1);
+
+          Game.shakeTime = 0.85;
+          Game.shakePower = 1.6 + finalTier.id * 0.7;
+
+          Game.orbit.target.set(Game.pos.x, 12, Game.pos.z);
+          Game.orbit.dist = Math.min(280, 95 + finalTier.blastRadius * 0.85);
+          Game.orbit.pitch = 0.62;
+          Game.orbit.yaw = 0.48;
+
+          const pctDestroyed = ((destroyed / buildings.length) * 100).toFixed(1);
+          const reward = Math.max(40, destroyed * 3 + Math.max(0, Math.round((Game.year - 1900) * 0.4)));
+          SaveState.coins += reward;
+          SaveState.save();
+
+          UI.resTitle.textContent = `公元 ${Math.round(Game.year)} 年 · ${finalTier.name}`;
+          UI.resRadius.textContent = `${(finalTier.blastRadius * 0.032).toFixed(1)} km`;
+          UI.resBuildings.textContent = `${destroyed} / ${buildings.length} (${pctDestroyed}%)`;
+          UI.resReward.textContent = `+${reward}`;
+          refreshUpgradeCards();
+
+          UI.resultBody.classList.remove('hidden');
+          UI.btnToggleResult.textContent = '收起面板';
+          UI.resultPanel.classList.remove('hidden');
+
+          setAdCaption(
+            destroyed > buildings.length * 0.65 ? '城市彻底夷为平地！' : '引爆成功！升级科技威力更强',
+            `摧毁建筑 ${destroyed} 栋 · 获得 ${reward} 科技币`,
+            false
+          );
+        }
+
+        updateHUD();
+      } else if (Game.phase === 'IMPACT') {
+        Game.impactElapsed += dt;
+        if (!Game.orbit.dragging) {
+          Game.orbit.yaw += dt * 0.22;
+        }
+      }
+
+      // 海拔大气渐变
+      const altRatio = THREE.MathUtils.clamp(Game.pos.y / ROOF_Y, 0, 1);
+      const skyHigh = new THREE.Color(0x90e6ff);
+      const skyLow = new THREE.Color(0x788ba3);
+      const curSky = skyLow.clone().lerp(skyHigh, Math.pow(altRatio, 0.7));
+      scene.background.copy(curSky);
+      scene.fog.color.copy(curSky);
+      const cloudBand = Math.exp(-Math.pow((Game.pos.y - 1260) / 210, 2));
+      scene.fog.density = 0.00026 + cloudBand * 0.00058;
+
+      if (blastDome) {
+        blastDome.userData.life += dt;
+        const t = blastDome.userData.life / 1.4;
+        if (t >= 1) {
+          vfxGroup.remove(blastDome);
+          blastDome = null;
+        } else {
+          const s = blastDome.userData.maxRadius * Math.pow(t, 0.42);
+          blastDome.scale.set(s, s * 0.85, s);
+          blastDome.material.opacity = 0.75 * (1 - t);
+        }
+      }
+
+      for (let i = shockRings.length - 1; i >= 0; i--) {
+        const sr = shockRings[i];
+        sr.life += dt;
+        const t = sr.life / sr.maxLife;
+        if (t >= 1) {
+          vfxGroup.remove(sr.mesh);
+          sr.mesh.geometry.dispose();
+          shockRings.splice(i, 1);
+        } else {
+          const sc = 1 + sr.speed * sr.life * 0.22;
+          sr.mesh.scale.setScalar(sc);
+          sr.mesh.material.opacity = (1 - t) * 0.9;
+        }
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life += dt;
+        const t = p.life / p.maxLife;
+        if (t >= 1) {
+          vfxGroup.remove(p.mesh);
+          p.mesh.geometry.dispose();
+          particles.splice(i, 1);
+        } else {
+          if (p.gravity) p.vel.y += p.gravity * dt;
+          p.mesh.position.addScaledVector(p.vel, dt);
+          if (p.mesh.position.y < 1) {
+            p.mesh.position.y = 1;
+            p.vel.y *= -0.35;
+          }
+          const s = 1 + (p.grow - 1) * t;
+          p.mesh.scale.setScalar(Math.max(0.1, s));
+          p.mesh.material.opacity = (1 - t) * 0.82;
+        }
+      }
+
+      if (Game.phase === 'IMPACT') {
+        buildings.forEach((b) => {
+          if (!b.destroyed) return;
+          if (Game.impactElapsed < b.delay) return;
+          if (b.fallAngle < 1.38) {
+            const step = b.fallSpeed * dt;
+            b.fallAngle = Math.min(1.38, b.fallAngle + step);
+            b.mesh.setRotationFromAxisAngle(b.fallAxis, b.fallAngle);
+            b.sinkY = Math.min(b.height * 0.35, b.sinkY + step * 8.5);
+            b.mesh.position.y = -b.sinkY;
+          }
+        });
+      }
+
+      if (Game.freeCamMode || Game.phase === 'IMPACT') {
+        if (Game.freeCamMode && Game.phase !== 'IMPACT') {
+          Game.orbit.target.lerp(Game.pos, dt * 8);
+        }
+        const ox = Game.orbit.target.x + Math.sin(Game.orbit.yaw) * Math.cos(Game.orbit.pitch) * Game.orbit.dist;
+        const oy = Math.max(6, Game.orbit.target.y + Math.sin(Game.orbit.pitch) * Game.orbit.dist);
+        const oz = Game.orbit.target.z + Math.cos(Game.orbit.yaw) * Math.cos(Game.orbit.pitch) * Game.orbit.dist;
+        camera.position.lerp(new THREE.Vector3(ox, oy, oz), dt * 10);
+        camera.lookAt(Game.orbit.target);
+      } else if (Game.phase === 'CHARGE') {
+        const desiredPos = new THREE.Vector3(
+          Game.pullOffset.x * 0.25,
+          ROOF_Y + 14.8 + Game.chargePower * 1.8,
+          56.5 + Game.chargePower * 3.5
+        );
+        const desiredLook = new THREE.Vector3(Game.pullOffset.x * 0.3, ROOF_Y + 4.2, 2);
+        Game.camPos.lerp(desiredPos, dt * 7);
+        Game.camLook.lerp(desiredLook, dt * 7);
+        camera.position.copy(Game.camPos);
+        camera.lookAt(Game.camLook);
+      } else {
+        const zoomH = 38 + Game.diveZoomOffset;
+        const desiredPos = new THREE.Vector3(
+          Game.pos.x * 0.62,
+          Game.pos.y + zoomH,
+          Game.pos.z + 13.5 + Game.diveZoomOffset * 0.25
+        );
+        const desiredLook = new THREE.Vector3(
+          Game.pos.x * 0.52,
+          Game.pos.y - 52,
+          Game.pos.z - 2.5
+        );
+        Game.camPos.lerp(desiredPos, dt * 7.5);
+        Game.camLook.lerp(desiredLook, dt * 8.5);
+        camera.position.copy(Game.camPos);
+        camera.lookAt(Game.camLook);
+      }
+
+      if (Game.shakeTime > 0) {
+        Game.shakeTime = Math.max(0, Game.shakeTime - dt);
+        const mag = Game.shakePower * (Game.shakeTime / 0.85);
+        camera.position.x += (Math.random() - 0.5) * mag;
+        camera.position.y += (Math.random() - 0.5) * mag;
+        camera.position.z += (Math.random() - 0.5) * mag;
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    window.onload = () => {
+      refreshUpgradeCards();
+      resetRun();
+      animate();
+    };
+  </script>
+</body>
+</html>

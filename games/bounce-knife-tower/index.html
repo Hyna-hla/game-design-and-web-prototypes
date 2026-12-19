@@ -1,0 +1,1624 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>弹射飞刀 · Bounce Knife Tower</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800;900&display=swap');
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: linear-gradient(180deg, #74f2ff 0%, #56e4ff 55%, #06a3e4 55.5%, #0287c7 100%);
+      touch-action: manipulation;
+    }
+
+    #game-wrapper {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    #three-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+    }
+
+    @keyframes popDelta {
+      0% { transform: scale(0.55) translateY(14px); opacity: 0; }
+      25% { transform: scale(1.16) translateY(-2px); opacity: 1; }
+      75% { transform: scale(1.0) translateY(-6px); opacity: 1; }
+      100% { transform: scale(0.95) translateY(-18px); opacity: 0; }
+    }
+
+    .score-burst {
+      animation: popDelta 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      text-shadow: 0 3px 0 rgba(255, 255, 255, 0.85), 0 8px 18px rgba(190, 18, 60, 0.28);
+    }
+
+    @keyframes pulseHint {
+      0%, 100% { transform: translateY(0) scale(1); }
+      50% { transform: translateY(-4px) scale(1.03); }
+    }
+
+    .pulse-hint {
+      animation: pulseHint 1.6s ease-in-out infinite;
+    }
+
+    @keyframes damageFlash {
+      0% { opacity: 0.48; }
+      100% { opacity: 0; }
+    }
+
+    .damage-vignette {
+      pointer-events: none;
+      background: radial-gradient(circle, rgba(255,50,80,0) 42%, rgba(239,68,68,0.68) 100%);
+      opacity: 0;
+    }
+
+    .damage-active {
+      animation: damageFlash 0.42s ease-out forwards;
+    }
+
+    .glass-pill {
+      background: rgba(255, 255, 255, 0.84);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.94);
+      box-shadow: 0 6px 20px rgba(3, 105, 161, 0.14);
+    }
+  </style>
+</head>
+<body>
+  <div id="game-wrapper">
+    <canvas id="three-canvas"></canvas>
+
+    <!-- Red Flash Vignette on Hit -->
+    <div id="damage-overlay" class="damage-vignette absolute inset-0 z-10"></div>
+
+    <!-- Top HUD -->
+    <header class="absolute top-0 left-0 right-0 z-20 px-3 pt-3 sm:px-5 sm:pt-4 pointer-events-none">
+      <div class="max-w-3xl mx-auto flex flex-wrap items-center justify-between gap-2">
+        <!-- Left: Mode & Stage -->
+        <div class="flex items-center gap-2 pointer-events-auto">
+          <div class="glass-pill rounded-2xl px-3 py-1.5 flex items-center gap-2">
+            <span id="stage-badge" class="text-xs sm:text-sm font-extrabold text-sky-900 tracking-tight">第 1 关</span>
+            <span class="text-sky-300">|</span>
+            <div id="hearts-display" class="flex items-center gap-0.5 text-sm sm:text-base" aria-label="生命值">
+              <span>❤️</span><span>❤️</span><span>❤️</span>
+            </div>
+          </div>
+
+          <button id="btn-mode" type="button"
+            class="glass-pill hover:bg-white active:scale-95 transition rounded-2xl px-3 py-1.5 text-xs sm:text-sm font-bold text-sky-800 flex items-center gap-1.5">
+            <span id="mode-dot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            <span id="mode-label">竞速闯关</span>
+          </button>
+        </div>
+
+        <!-- Right: Coins, Workshop, Audio, Restart -->
+        <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+          <button id="btn-shop" type="button"
+            class="glass-pill hover:bg-white active:scale-95 transition rounded-2xl px-3 py-1.5 text-xs sm:text-sm font-extrabold text-amber-600 flex items-center gap-1.5">
+            <span>🪙</span>
+            <span id="coin-count">0</span>
+            <span class="hidden sm:inline text-sky-800 font-bold ml-0.5">工坊</span>
+          </button>
+
+          <button id="btn-sound" type="button" title="音效开关"
+            class="glass-pill hover:bg-white active:scale-95 transition rounded-2xl w-9 h-9 flex items-center justify-center text-base">
+            🔊
+          </button>
+
+          <button id="btn-restart" type="button" title="重新开始"
+            class="glass-pill hover:bg-white active:scale-95 transition rounded-2xl w-9 h-9 flex items-center justify-center text-sm font-bold text-sky-900">
+            ↻
+          </button>
+        </div>
+      </div>
+
+      <!-- Race Progress Bar (Player vs Rival) -->
+      <div id="race-bar-wrap" class="max-w-md mx-auto mt-2.5 px-1">
+        <div class="glass-pill rounded-full px-3 py-1.5 flex items-center gap-2.5">
+          <span class="text-[11px] font-extrabold text-pink-600 shrink-0">对手 <span id="rival-pct">0%</span></span>
+          <div class="relative flex-1 h-2.5 bg-sky-100 rounded-full overflow-hidden">
+            <div id="rival-progress" class="absolute top-0 left-0 h-full bg-gradient-to-r from-pink-400 to-purple-500 rounded-full transition-all duration-100" style="width: 0%"></div>
+            <div id="player-progress" class="absolute top-0 left-0 h-full bg-gradient-to-r from-sky-500 to-blue-600 rounded-full transition-all duration-100 opacity-90" style="width: 0%"></div>
+          </div>
+          <span class="text-[11px] font-extrabold text-blue-700 shrink-0">你 <span id="player-pct">0%</span> 🏁</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Big Score & Floating +158 Combo Area (Top Right, faithful to screenshot) -->
+    <div class="absolute top-24 sm:top-24 right-4 sm:right-8 z-10 text-right pointer-events-none">
+      <div class="text-xs font-extrabold uppercase tracking-wider text-sky-900/70">得分 · 最高 <span id="best-score">0</span></div>
+      <div id="total-score" class="text-2xl sm:text-3xl font-black text-sky-950 drop-shadow-sm">0</div>
+      <div id="combo-pill" class="hidden mt-1 inline-block px-2.5 py-0.5 rounded-full bg-rose-600 text-white text-xs font-black tracking-wide shadow">
+        COMBO x2
+      </div>
+      <div id="floating-burst-zone" class="relative h-16 w-44 ml-auto mt-0.5 overflow-visible"></div>
+    </div>
+
+    <!-- Danger / Status Toast Banner -->
+    <div id="status-toast" class="hidden absolute top-32 left-1/2 -translate-x-1/2 z-20 pointer-events-none">
+      <div id="status-toast-inner" class="px-4 py-1.5 rounded-full bg-rose-600/95 text-white text-xs sm:text-sm font-extrabold shadow-lg whitespace-nowrap">
+        小心别扎到彩球！
+      </div>
+    </div>
+
+    <!-- Bottom Interactive Controls & Start Prompt -->
+    <div class="absolute bottom-4 left-0 right-0 z-20 px-4 pointer-events-none flex flex-col items-center gap-2.5">
+      <!-- Ready Overlay Card (Shown before first throw of round) -->
+      <div id="start-banner" class="pulse-hint glass-pill rounded-3xl px-5 py-3 text-center max-w-xs shadow-xl pointer-events-auto cursor-pointer">
+        <div class="text-sm sm:text-base font-black text-sky-950">点击任意处 / 按空格键 投掷飞刀</div>
+        <div class="text-xs text-sky-800/80 mt-0.5 font-medium">用刀柄接住彩球向上弹射，小心刀刃别扎破球！</div>
+      </div>
+
+      <!-- Dedicated Mobile / Desktop Quick Throw Button -->
+      <div class="flex items-center gap-2.5 pointer-events-auto">
+        <button id="btn-throw" type="button"
+          class="px-7 py-3 rounded-full bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 active:scale-95 transition text-white font-black text-sm sm:text-base shadow-lg shadow-blue-700/30 border-2 border-white/80 flex items-center gap-2">
+          <span>🔪 发射飞刀</span>
+          <span class="text-[11px] font-bold bg-white/20 px-2 py-0.5 rounded-full hidden sm:inline">SPACE</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Victory / Game Over Modal -->
+    <div id="result-modal" class="hidden fixed inset-0 z-40 bg-sky-950/45 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-sky-100 text-center">
+        <div id="result-icon" class="text-5xl mb-2">🏁</div>
+        <h2 id="result-title" class="text-2xl font-black text-slate-900">成功登顶！</h2>
+        <p id="result-subtitle" class="text-sm text-slate-500 mt-1 font-medium">你抢在对手之前把彩球弹上了终点台</p>
+
+        <div id="result-stars" class="flex justify-center gap-2 text-3xl my-3">
+          <span>⭐</span><span>⭐</span><span>⭐</span>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 bg-sky-50 rounded-2xl p-3 my-4">
+          <div>
+            <div class="text-[11px] font-bold text-slate-400">本局得分</div>
+            <div id="res-score" class="text-lg font-black text-sky-900">0</div>
+          </div>
+          <div>
+            <div class="text-[11px] font-bold text-slate-400">最高连击</div>
+            <div id="res-combo" class="text-lg font-black text-rose-600">x1</div>
+          </div>
+          <div>
+            <div class="text-[11px] font-bold text-slate-400">奖励金币</div>
+            <div id="res-coins" class="text-lg font-black text-amber-600">+0</div>
+          </div>
+        </div>
+
+        <div class="flex gap-2.5">
+          <button id="btn-modal-shop" type="button"
+            class="flex-1 py-3 rounded-2xl bg-amber-50 hover:bg-amber-100 text-amber-700 font-extrabold text-sm transition">
+            🪙 换皮肤
+          </button>
+          <button id="btn-modal-next" type="button"
+            class="flex-[1.6] py-3 rounded-2xl bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 text-white font-black text-sm shadow-lg shadow-blue-500/25 transition">
+            下一关 →
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Skin Workshop Modal -->
+    <div id="shop-modal" class="hidden fixed inset-0 z-50 bg-sky-950/45 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="bg-white rounded-3xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-sky-100 max-h-[88vh] overflow-y-auto">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h3 class="text-lg font-black text-slate-900">飞刀与彩球工坊</h3>
+            <p class="text-xs text-slate-500">闯关收集金币，解锁专属刀柄与彩球涂装</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="px-3 py-1 rounded-full bg-amber-50 text-amber-700 font-extrabold text-xs">🪙 <span id="shop-coins">0</span></span>
+            <button id="btn-close-shop" type="button" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm">✕</button>
+          </div>
+        </div>
+
+        <div class="mb-4">
+          <div class="text-xs font-extrabold text-slate-400 uppercase tracking-wider mb-2">飞刀款式</div>
+          <div id="knife-skins-grid" class="grid grid-cols-2 gap-2.5"></div>
+        </div>
+
+        <div>
+          <div class="text-xs font-extrabold text-slate-400 uppercase tracking-wider mb-2">弹力球涂装</div>
+          <div id="ball-skins-grid" class="grid grid-cols-2 gap-2.5"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ---------- Safe Persistent Storage ----------
+      const STORAGE_KEY = 'bounce_knife_tower_save_v1';
+      function loadSave() {
+        const fallback = {
+          stage: 1,
+          coins: 120,
+          bestScore: 0,
+          knifeSkin: 'classic_blue',
+          ballSkin: 'beach_classic',
+          unlockedKnives: ['classic_blue'],
+          unlockedBalls: ['beach_classic']
+        };
+        try {
+          const raw = window.localStorage.getItem(STORAGE_KEY);
+          if (!raw) return fallback;
+          const parsed = JSON.parse(raw);
+          return Object.assign({}, fallback, parsed);
+        } catch (e) {
+          return fallback;
+        }
+      }
+
+      function writeSave() {
+        try {
+          window.localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData));
+        } catch (e) {
+          // Ignore sandbox storage blocks
+        }
+      }
+
+      const saveData = loadSave();
+
+      // ---------- Skin Catalogs ----------
+      const KNIFE_SKINS = [
+        { id: 'classic_blue', name: '经典蓝厨刀', cost: 0, handle: '#1982f5', accent: '#bae6fd', blade: '#ffffff' },
+        { id: 'neon_violet', name: '霓虹紫太刀', cost: 100, handle: '#8b5cf6', accent: '#f5d0fe', blade: '#f0f9ff' },
+        { id: 'royal_gold', name: '皇家金斩刀', cost: 220, handle: '#f59e0b', accent: '#fef08a', blade: '#fffbeb' },
+        { id: 'jade_cyber', name: '极光翡翠刃', cost: 360, handle: '#10b981', accent: '#a7f3d0', blade: '#ecfeff' }
+      ];
+
+      const BALL_SKINS = [
+        { id: 'beach_classic', name: '四色海滩球', cost: 0, colors: ['#2563eb', '#facc15', '#ef4444', '#fb923c'] },
+        { id: 'summer_melon', name: '冰镇西瓜球', cost: 100, colors: ['#16a34a', '#4ade80', '#f43f5e', '#22c55e'] },
+        { id: 'nebula_pulse', name: '星云脉冲球', cost: 220, colors: ['#7c3aed', '#ec4899', '#06b6d4', '#a855f7'] },
+        { id: 'champ_gold', name: '黄金冠军球', cost: 360, colors: ['#f59e0b', '#fde047', '#ea580c', '#fef08a'] }
+      ];
+
+      // ---------- Web Audio Synthesizer ----------
+      const SFX = {
+        ctx: null,
+        muted: false,
+        ensure() {
+          if (this.muted) return null;
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) this.ctx = new AudioCtx();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(function () {});
+          }
+          return this.ctx;
+        },
+        throwKnife() {
+          const ctx = this.ensure();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(520, now);
+          osc.frequency.exponentialRampToValueAtTime(190, now + 0.08);
+          gain.gain.setValueAtTime(0.14, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+          osc.connect(gain).connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.09);
+        },
+        embed(combo) {
+          const ctx = this.ensure();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const pitch = Math.min(920, 300 + combo * 28);
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(pitch, now);
+          osc.frequency.exponentialRampToValueAtTime(pitch * 1.35, now + 0.09);
+          gain.gain.setValueAtTime(0.18, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+          osc.connect(gain).connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.12);
+        },
+        bounce(superBoost) {
+          const ctx = this.ensure();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          const base = superBoost ? 340 : 240;
+          osc.frequency.setValueAtTime(base, now);
+          osc.frequency.exponentialRampToValueAtTime(base * 2.05, now + 0.14);
+          gain.gain.setValueAtTime(0.16, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+          osc.connect(gain).connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.17);
+        },
+        clang() {
+          const ctx = this.ensure();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(780, now);
+          osc.frequency.exponentialRampToValueAtTime(260, now + 0.18);
+          gain.gain.setValueAtTime(0.14, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+          osc.connect(gain).connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.2);
+        },
+        stabBall() {
+          const ctx = this.ensure();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(210, now);
+          osc.frequency.linearRampToValueAtTime(75, now + 0.26);
+          gain.gain.setValueAtTime(0.22, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+          osc.connect(gain).connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.29);
+        },
+        win() {
+          const ctx = this.ensure();
+          if (!ctx) return;
+          const notes = [523.25, 659.25, 783.99, 1046.5];
+          notes.forEach(function (freq, idx) {
+            const now = ctx.currentTime + idx * 0.085;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, now);
+            gain.gain.setValueAtTime(0.18, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+            osc.connect(gain).connect(ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.3);
+          });
+        }
+      };
+
+      // ---------- Procedural Canvas Textures ----------
+      function makeTowerStripeTexture() {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 512;
+        const g = c.getContext('2d');
+
+        // Two horizontal bands per repeat unit, matching screenshot's light/medium gray blocks + white UP arrows
+        g.fillStyle = '#e7e3e0';
+        g.fillRect(0, 0, 256, 256);
+        g.fillStyle = '#d4cecb';
+        g.fillRect(0, 256, 256, 256);
+
+        // Subtle vertical bevel edges
+        g.fillStyle = 'rgba(255,255,255,0.35)';
+        g.fillRect(0, 0, 10, 512);
+        g.fillStyle = 'rgba(0,0,0,0.06)';
+        g.fillRect(246, 0, 10, 512);
+
+        function drawUpArrow(cx, cy) {
+          g.fillStyle = 'rgba(255, 255, 255, 0.90)';
+          g.beginPath();
+          g.moveTo(cx, cy - 58);
+          g.lineTo(cx + 42, cy - 8);
+          g.lineTo(cx + 18, cy - 8);
+          g.lineTo(cx + 18, cy + 56);
+          g.lineTo(cx - 18, cy + 56);
+          g.lineTo(cx - 18, cy - 8);
+          g.lineTo(cx - 42, cy - 8);
+          g.closePath();
+          g.fill();
+        }
+
+        drawUpArrow(128, 128);
+        drawUpArrow(128, 384);
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.ClampToEdgeWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        return tex;
+      }
+
+      function makeCheckeredTexture() {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 128;
+        const g = c.getContext('2d');
+        const cols = 6;
+        const rows = 3;
+        const cw = c.width / cols;
+        const ch = c.height / rows;
+        for (let r = 0; r < rows; r++) {
+          for (let col = 0; col < cols; col++) {
+            g.fillStyle = (r + col) % 2 === 0 ? '#18181b' : '#fafafa';
+            g.fillRect(col * cw, r * ch, cw + 0.5, ch + 0.5);
+          }
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.magFilter = THREE.NearestFilter;
+        return tex;
+      }
+
+      // Drawn in pure white so material.color cleanly tints between emerald green (#16a34a) and danger crimson (#f43f5e)!
+      function makeTargetCrosshairTexture() {
+        const c = document.createElement('canvas');
+        c.width = 128;
+        c.height = 128;
+        const g = c.getContext('2d');
+        g.clearRect(0, 0, 128, 128);
+
+        g.strokeStyle = '#ffffff';
+        g.lineWidth = 12;
+        g.beginPath();
+        g.arc(64, 64, 42, 0, Math.PI * 2);
+        g.stroke();
+
+        g.fillStyle = '#ffffff';
+        g.beginPath();
+        g.arc(64, 64, 12, 0, Math.PI * 2);
+        g.fill();
+
+        g.fillRect(58, 6, 12, 24);
+        g.fillRect(58, 98, 12, 24);
+        g.fillRect(6, 58, 24, 12);
+        g.fillRect(98, 58, 24, 12);
+
+        return new THREE.CanvasTexture(c);
+      }
+
+      function makeBeachBallTexture(colors) {
+        const c = document.createElement('canvas');
+        c.width = 512;
+        c.height = 256;
+        const g = c.getContext('2d');
+        const stripeW = c.width / colors.length;
+        for (let i = 0; i < colors.length; i++) {
+          g.fillStyle = colors[i];
+          g.fillRect(i * stripeW, 0, stripeW + 1, c.height);
+          g.fillStyle = 'rgba(255,255,255,0.22)';
+          g.fillRect(i * stripeW, 0, 6, c.height);
+        }
+        g.fillStyle = '#ffffff';
+        g.fillRect(0, 0, c.width, 26);
+        g.fillRect(0, c.height - 26, c.width, 26);
+        g.fillStyle = '#f59e0b';
+        g.fillRect(0, 26, c.width, 7);
+        g.fillRect(0, c.height - 33, c.width, 7);
+
+        return new THREE.CanvasTexture(c);
+      }
+
+      // ---------- Three.js Scene Setup ----------
+      const canvas = document.getElementById('three-canvas');
+      const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(44, 1, 0.1, 180);
+
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.76);
+      scene.add(ambientLight);
+
+      // Key light from upper-right-front so the tower's right face is brighter than its front-left face
+      const dirLight = new THREE.DirectionalLight(0xffffff, 0.75);
+      dirLight.position.set(8, 16, 8);
+      scene.add(dirLight);
+
+      const fillLight = new THREE.DirectionalLight(0xbae6fd, 0.25);
+      fillLight.position.set(-7, 6, 4);
+      scene.add(fillLight);
+
+      // World Constants matching screenshot composition
+      const TOWER_X = -1.45;
+      const TOWER_WIDTH = 1.86;
+      const TOWER_ROT_Y = -0.54;
+      const TOWER_RIGHT_SURFACE_X = TOWER_X + 0.84;
+      const TOWER_LEFT_SURFACE_X = TOWER_X - 0.84;
+      const BALL_X = TOWER_RIGHT_SURFACE_X + 1.02;
+      const RIVAL_BALL_X = TOWER_LEFT_SURFACE_X - 0.92;
+      const READY_KNIFE_X = TOWER_RIGHT_SURFACE_X + 3.25;
+      const SLOT_STEP = 0.86;
+      const BASE_SLOT_Y = 0.8;
+
+      const worldGroup = new THREE.Group();
+      scene.add(worldGroup);
+
+      const towerStripeTex = makeTowerStripeTexture();
+      const checkeredTex = makeCheckeredTexture();
+      const crosshairTex = makeTargetCrosshairTexture();
+
+      // Dynamic Scene Holders
+      let towerMesh = null;
+      let crownMesh = null;
+      let crosshairMesh = null;
+      let playerBall = null;
+      let rivalBall = null;
+      let readyKnife = null;
+
+      // ---------- Mesh Builders ----------
+      function getActiveKnifeSkin() {
+        return KNIFE_SKINS.find(function (s) { return s.id === saveData.knifeSkin; }) || KNIFE_SKINS[0];
+      }
+
+      function getActiveBallSkin() {
+        return BALL_SKINS.find(function (s) { return s.id === saveData.ballSkin; }) || BALL_SKINS[0];
+      }
+
+      // Builds a gleaming 3D Chef Knife matching screenshot's white-silver blade + vivid blue handle with rivets
+      function createKnifeMesh(handleHex, accentHex, bladeHex, facingLeft) {
+        const group = new THREE.Group();
+
+        // Gleaming bright white-silver chef blade
+        const shape = new THREE.Shape();
+        shape.moveTo(-1.12, 0.05);   // Sharp tip
+        shape.lineTo(0.06, 0.12);    // Spine top
+        shape.lineTo(0.06, -0.15);   // Heel bottom curve
+        shape.quadraticCurveTo(-0.58, -0.14, -1.12, 0.05);
+
+        const extrudeSettings = { depth: 0.048, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 2 };
+        const bladeGeo = new THREE.ExtrudeGeometry(shape, extrudeSettings);
+        bladeGeo.center();
+        const bladeMat = new THREE.MeshPhongMaterial({
+          color: bladeHex || '#ffffff',
+          emissive: 0xdbeafe,
+          emissiveIntensity: 0.18,
+          specular: 0xffffff,
+          shininess: 95
+        });
+        const blade = new THREE.Mesh(bladeGeo, bladeMat);
+        blade.position.set(-0.50, -0.01, 0);
+        group.add(blade);
+
+        // Subtle metallic cutting-edge trim along lower blade
+        const edgeGeo = new THREE.BoxGeometry(0.92, 0.025, 0.054);
+        const edgeMat = new THREE.MeshBasicMaterial({ color: 0xcbd5e1 });
+        const edge = new THREE.Mesh(edgeGeo, edgeMat);
+        edge.position.set(-0.46, -0.10, 0);
+        edge.rotation.z = -0.12;
+        group.add(edge);
+
+        // Silver bolster collar
+        const bolsterGeo = new THREE.BoxGeometry(0.09, 0.23, 0.11);
+        const bolsterMat = new THREE.MeshPhongMaterial({ color: 0xe2e8f0, specular: 0xffffff, shininess: 85 });
+        const bolster = new THREE.Mesh(bolsterGeo, bolsterMat);
+        bolster.position.set(0.06, 0.01, 0);
+        group.add(bolster);
+
+        // Rounded ergonomic handle
+        const handleGroup = new THREE.Group();
+        const hMat = new THREE.MeshPhongMaterial({ color: handleHex, specular: 0xffffff, shininess: 75 });
+        const hBody = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.12, 0.78, 14), hMat);
+        hBody.rotation.z = Math.PI / 2;
+        hBody.position.set(0.47, 0.02, 0);
+        handleGroup.add(hBody);
+
+        const hCap = new THREE.Mesh(new THREE.SphereGeometry(0.118, 12, 12), hMat);
+        hCap.position.set(0.86, 0.01, 0);
+        handleGroup.add(hCap);
+
+        // Handle rivets
+        const rivetMat = new THREE.MeshBasicMaterial({ color: accentHex || '#e0f2fe' });
+        const rivetGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.24, 10);
+        rivetGeo.rotateX(Math.PI / 2);
+        const r1 = new THREE.Mesh(rivetGeo, rivetMat);
+        r1.position.set(0.32, 0.02, 0);
+        const r2 = new THREE.Mesh(rivetGeo, rivetMat);
+        r2.position.set(0.60, 0.02, 0);
+        handleGroup.add(r1, r2);
+
+        group.add(handleGroup);
+
+        if (!facingLeft) {
+          group.scale.x = -1;
+        }
+        return group;
+      }
+
+      function createBeachBallMesh(colors, radius) {
+        const geo = new THREE.SphereGeometry(radius, 28, 24);
+        const tex = makeBeachBallTexture(colors);
+        const mat = new THREE.MeshPhongMaterial({ map: tex, shininess: 65 });
+        return new THREE.Mesh(geo, mat);
+      }
+
+      // ---------- Game State ----------
+      const state = {
+        mode: 'race',
+        started: false,
+        over: false,
+        modalOpen: false,
+        stage: saveData.stage || 1,
+        hearts: 3,
+        score: 0,
+        combo: 0,
+        maxCombo: 1,
+        roundCoins: 0,
+        totalSlots: 22,
+        towerTopY: 20,
+        nextSlotIndex: 1,
+        reloadCooldown: 0,
+        invulnTimer: 0,
+        shakeTimer: 0,
+        camY: 4.5,
+
+        // Ball physics
+        ballY: BASE_SLOT_Y + 1.8,
+        ballVY: 8.5,
+        ballSquash: 0,
+
+        // Rival AI
+        rivalSlotIndex: 1,
+        rivalTimer: 0,
+        rivalBallY: BASE_SLOT_Y + 1.2,
+        rivalBallVY: 8.0,
+
+        // Entities
+        embeddedKnives: [],
+        rivalKnives: [],
+        flyingKnives: [],
+        armorPlates: [],
+        bonusRings: [],
+        particles: []
+      };
+
+      // ---------- UI Elements ----------
+      const elStageBadge = document.getElementById('stage-badge');
+      const elHearts = document.getElementById('hearts-display');
+      const elModeBtn = document.getElementById('btn-mode');
+      const elModeLabel = document.getElementById('mode-label');
+      const elModeDot = document.getElementById('mode-dot');
+      const elCoinCount = document.getElementById('coin-count');
+      const elTotalScore = document.getElementById('total-score');
+      const elBestScore = document.getElementById('best-score');
+      const elComboPill = document.getElementById('combo-pill');
+      const elBurstZone = document.getElementById('floating-burst-zone');
+      const elRaceBarWrap = document.getElementById('race-bar-wrap');
+      const elPlayerProg = document.getElementById('player-progress');
+      const elRivalProg = document.getElementById('rival-progress');
+      const elPlayerPct = document.getElementById('player-pct');
+      const elRivalPct = document.getElementById('rival-pct');
+      const elStartBanner = document.getElementById('start-banner');
+      const elDamageOverlay = document.getElementById('damage-overlay');
+      const elStatusToast = document.getElementById('status-toast');
+      const elStatusToastInner = document.getElementById('status-toast-inner');
+      const elResultModal = document.getElementById('result-modal');
+      const elShopModal = document.getElementById('shop-modal');
+
+      let toastTimeout = null;
+      function showToast(msg, colorClass) {
+        elStatusToastInner.textContent = msg;
+        elStatusToastInner.className = 'px-4 py-1.5 rounded-full text-white text-xs sm:text-sm font-extrabold shadow-lg whitespace-nowrap ' + (colorClass || 'bg-rose-600/95');
+        elStatusToast.classList.remove('hidden');
+        if (toastTimeout) clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(function () {
+          elStatusToast.classList.add('hidden');
+        }, 1200);
+      }
+
+      function spawnFloatingScore(points, label) {
+        const div = document.createElement('div');
+        div.className = 'score-burst absolute right-0 top-0 text-3xl sm:text-4xl font-black text-rose-600 tracking-tight';
+        div.textContent = (label ? label + ' ' : '') + '+' + points;
+        elBurstZone.appendChild(div);
+        setTimeout(function () {
+          if (div.parentNode) div.parentNode.removeChild(div);
+        }, 920);
+      }
+
+      function triggerDamageFlash() {
+        elDamageOverlay.classList.remove('damage-active');
+        void elDamageOverlay.offsetWidth;
+        elDamageOverlay.classList.add('damage-active');
+      }
+
+      function updateHUD() {
+        elStageBadge.textContent = state.mode === 'race' ? ('第 ' + state.stage + ' 关') : '无尽塔';
+        let heartsHtml = '';
+        for (let i = 0; i < 3; i++) {
+          heartsHtml += '<span>' + (i < state.hearts ? '❤️' : '🖤') + '</span>';
+        }
+        elHearts.innerHTML = heartsHtml;
+
+        elModeLabel.textContent = state.mode === 'race' ? '竞速闯关' : '无尽冲天';
+        elModeDot.className = 'w-2 h-2 rounded-full ' + (state.mode === 'race' ? 'bg-emerald-500' : 'bg-indigo-500');
+        elRaceBarWrap.style.display = state.mode === 'race' ? 'block' : 'none';
+
+        elCoinCount.textContent = String(saveData.coins);
+        elTotalScore.textContent = String(state.score);
+        if (state.score > saveData.bestScore) {
+          saveData.bestScore = state.score;
+        }
+        elBestScore.textContent = String(saveData.bestScore);
+
+        if (state.combo >= 2) {
+          elComboPill.textContent = 'COMBO x' + state.combo;
+          elComboPill.classList.remove('hidden');
+        } else {
+          elComboPill.classList.add('hidden');
+        }
+
+        if (state.mode === 'race') {
+          const pPct = Math.min(100, Math.max(0, Math.round(((state.ballY - BASE_SLOT_Y) / (state.towerTopY - BASE_SLOT_Y)) * 100)));
+          const rPct = Math.min(100, Math.max(0, Math.round((state.rivalSlotIndex / state.totalSlots) * 100)));
+          elPlayerProg.style.width = pPct + '%';
+          elRivalProg.style.width = rPct + '%';
+          elPlayerPct.textContent = pPct + '%';
+          elRivalPct.textContent = rPct + '%';
+        }
+      }
+
+      // ---------- Build / Reset Level ----------
+      function clearWorldGroup() {
+        while (worldGroup.children.length > 0) {
+          worldGroup.remove(worldGroup.children[0]);
+        }
+      }
+
+      function slotY(index) {
+        return BASE_SLOT_Y + index * SLOT_STEP;
+      }
+
+      function buildTowerGeometry(numSlots) {
+        const bottomDepth = 10.0; // Extends deep below screen bottom so tower never appears to float
+        const aboveHeight = BASE_SLOT_Y + numSlots * SLOT_STEP + 0.55;
+        const towerHeight = aboveHeight + bottomDepth;
+        state.towerTopY = aboveHeight;
+
+        const tex = towerStripeTex.clone();
+        tex.needsUpdate = true;
+        tex.repeat.set(1, Math.max(6, Math.round(towerHeight / 2.2)));
+
+        const towerGeo = new THREE.BoxGeometry(TOWER_WIDTH, towerHeight, TOWER_WIDTH);
+        const towerMat = new THREE.MeshLambertMaterial({ map: tex });
+        towerMesh = new THREE.Mesh(towerGeo, towerMat);
+        towerMesh.position.set(TOWER_X, aboveHeight - towerHeight * 0.5, 0);
+        towerMesh.rotation.y = TOWER_ROT_Y;
+        worldGroup.add(towerMesh);
+
+        // Checkered Finish Crown
+        const crownGeo = new THREE.BoxGeometry(TOWER_WIDTH * 1.14, 1.02, TOWER_WIDTH * 1.14);
+        const crownTopMat = new THREE.MeshLambertMaterial({ color: 0xfacc15 });
+        const crownSideMat = new THREE.MeshLambertMaterial({ map: checkeredTex });
+        crownMesh = new THREE.Mesh(crownGeo, [
+          crownSideMat, crownSideMat, crownTopMat, crownTopMat, crownSideMat, crownSideMat
+        ]);
+        crownMesh.position.set(TOWER_X, state.towerTopY + 0.48, 0);
+        crownMesh.rotation.y = TOWER_ROT_Y;
+        worldGroup.add(crownMesh);
+      }
+
+      const EMBED_OFFSET_X = 0.62; // Shows gleaming half-blade + full blue handle sticking out of tower face!
+
+      function spawnEmbeddedKnife(index, isPlayer) {
+        const y = slotY(index);
+        let mesh;
+        if (isPlayer) {
+          const skin = getActiveKnifeSkin();
+          mesh = createKnifeMesh(skin.handle, skin.accent, skin.blade, true);
+          mesh.position.set(TOWER_RIGHT_SURFACE_X + EMBED_OFFSET_X, y, 0.18);
+          worldGroup.add(mesh);
+          const item = { index: index, y: y, mesh: mesh, wobble: 1.0, bend: 0 };
+          state.embeddedKnives.push(item);
+          return item;
+        } else {
+          const rivalColors = ['#f472b6', '#ec4899', '#d946ef', '#a855f7', '#7c3aed'];
+          const c = rivalColors[index % rivalColors.length];
+          mesh = createKnifeMesh(c, '#fbcfe8', '#ffffff', false);
+          mesh.position.set(TOWER_LEFT_SURFACE_X - EMBED_OFFSET_X, y, -0.15);
+          worldGroup.add(mesh);
+          const item = { index: index, y: y, mesh: mesh, wobble: 0.7 };
+          state.rivalKnives.push(item);
+          return item;
+        }
+      }
+
+      function spawnBurstParticles(x, y, z, colors, count) {
+        const geo = new THREE.BoxGeometry(0.11, 0.11, 0.04);
+        for (let i = 0; i < count; i++) {
+          const mat = new THREE.MeshBasicMaterial({ color: colors[i % colors.length] });
+          const m = new THREE.Mesh(geo, mat);
+          m.position.set(x, y, z);
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 1.6 + Math.random() * 4.2;
+          worldGroup.add(m);
+          state.particles.push({
+            mesh: m,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed + 1.8,
+            vz: (Math.random() - 0.5) * 2.5,
+            life: 0.55 + Math.random() * 0.25
+          });
+        }
+      }
+
+      function initLevel() {
+        clearWorldGroup();
+        state.started = false;
+        state.over = false;
+        state.hearts = 3;
+        state.score = 0;
+        state.combo = 0;
+        state.maxCombo = 1;
+        state.roundCoins = 0;
+        state.reloadCooldown = 0;
+        state.invulnTimer = 0;
+        state.shakeTimer = 0;
+
+        state.embeddedKnives = [];
+        state.rivalKnives = [];
+        state.flyingKnives = [];
+        state.armorPlates = [];
+        state.bonusRings = [];
+        state.particles = [];
+
+        const slots = state.mode === 'race' ? Math.min(48, 20 + (state.stage - 1) * 4) : 140;
+        state.totalSlots = slots;
+        buildTowerGeometry(slots);
+
+        // Starter base knives so both balls immediately bounce cleanly above the crosshair on load
+        spawnEmbeddedKnife(0, true);
+        state.nextSlotIndex = 1;
+
+        if (state.mode === 'race') {
+          spawnEmbeddedKnife(0, false);
+          spawnEmbeddedKnife(1, false);
+          state.rivalSlotIndex = 2;
+          state.rivalTimer = 0.65;
+        }
+
+        // Crisp Green Crosshair Target on the right face of the tower
+        const chGeo = new THREE.PlaneGeometry(0.56, 0.56);
+        const chMat = new THREE.MeshBasicMaterial({
+          map: crosshairTex,
+          color: 0x16a34a,
+          transparent: true,
+          depthTest: false
+        });
+        crosshairMesh = new THREE.Mesh(chGeo, chMat);
+        crosshairMesh.rotation.y = TOWER_ROT_Y + Math.PI / 2;
+        crosshairMesh.renderOrder = 5;
+        worldGroup.add(crosshairMesh);
+
+        // Player Colorful Beach Ball (starts near apex so crosshair starts bright emerald green!)
+        const ballSkin = getActiveBallSkin();
+        playerBall = createBeachBallMesh(ballSkin.colors, 0.44);
+        state.ballY = slotY(0) + 2.35;
+        state.ballVY = 2.5;
+        playerBall.position.set(BALL_X, state.ballY, 0.25);
+        worldGroup.add(playerBall);
+
+        // Rival Ball on left side in Race Mode
+        if (state.mode === 'race') {
+          rivalBall = createBeachBallMesh(['#ec4899', '#f43f5e', '#a855f7', '#fde047'], 0.36);
+          state.rivalBallY = slotY(1) + 1.2;
+          state.rivalBallVY = 6.5;
+          rivalBall.position.set(RIVAL_BALL_X, state.rivalBallY, -0.15);
+          worldGroup.add(rivalBall);
+        } else {
+          rivalBall = null;
+        }
+
+        // Ready Hovering Knife on the right
+        const kSkin = getActiveKnifeSkin();
+        readyKnife = createKnifeMesh(kSkin.handle, kSkin.accent, kSkin.blade, true);
+        readyKnife.position.set(READY_KNIFE_X, slotY(state.nextSlotIndex), 0.22);
+        worldGroup.add(readyKnife);
+
+        // Add Bonus Golden Rings & Sliding Iron Armor Plates (from Stage 2+ or Endless)
+        for (let idx = 4; idx < slots - 1; idx++) {
+          if (idx % 5 === 0) {
+            const ringGeo = new THREE.TorusGeometry(0.32, 0.065, 10, 22);
+            const ringMat = new THREE.MeshPhongMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.35, shininess: 90 });
+            const ring = new THREE.Mesh(ringGeo, ringMat);
+            ring.position.set(BALL_X, slotY(idx) + 0.4, 0.25);
+            worldGroup.add(ring);
+            state.bonusRings.push({ index: idx, y: slotY(idx) + 0.4, mesh: ring, collected: false });
+          }
+
+          const allowArmor = (state.mode === 'endless' && idx >= 7) || (state.mode === 'race' && state.stage >= 2 && idx >= 6);
+          if (allowArmor && idx % 7 === 3) {
+            const plateGeo = new THREE.BoxGeometry(0.14, 0.62, 0.68);
+            const plateMat = new THREE.MeshPhongMaterial({ color: 0x334155, specular: 0x94a3b8, shininess: 80 });
+            const plate = new THREE.Mesh(plateGeo, plateMat);
+            plate.position.set(TOWER_RIGHT_SURFACE_X + 0.03, slotY(idx), 0.18);
+            worldGroup.add(plate);
+            state.armorPlates.push({
+              index: idx,
+              y: slotY(idx),
+              mesh: plate,
+              phase: idx * 1.3,
+              speed: 2.1 + Math.min(1.6, state.stage * 0.22),
+              blocking: false
+            });
+          }
+        }
+
+        state.camY = BASE_SLOT_Y + 2.8;
+        elStartBanner.classList.remove('hidden');
+        elResultModal.classList.add('hidden');
+        updateCrosshairAndHand(0);
+        updateCamera();
+        updateHUD();
+      }
+
+      // ---------- Responsive Camera Framing ----------
+      function updateCamera() {
+        const w = canvas.clientWidth || window.innerWidth;
+        const h = canvas.clientHeight || window.innerHeight;
+        const aspect = Math.max(0.42, w / Math.max(1, h));
+
+        const minHalfWidth = 4.45;
+        const minHalfHeight = 5.4;
+        const tanHalf = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
+        const distW = minHalfWidth / (aspect * tanHalf);
+        const distH = minHalfHeight / tanHalf;
+        const dist = Math.max(distW, distH);
+
+        let shakeX = 0;
+        let shakeY = 0;
+        if (state.shakeTimer > 0) {
+          shakeX = (Math.random() - 0.5) * 0.28;
+          shakeY = (Math.random() - 0.5) * 0.28;
+        }
+
+        const lookX = 0.20;
+        camera.position.set(lookX + 0.35 + shakeX, state.camY + 0.65 + shakeY, dist);
+        camera.lookAt(lookX, state.camY, 0);
+      }
+
+      function handleResize() {
+        const wrapper = document.getElementById('game-wrapper');
+        const w = wrapper.clientWidth || window.innerWidth;
+        const h = wrapper.clientHeight || window.innerHeight;
+        renderer.setSize(w, h, false);
+        camera.aspect = w / Math.max(1, h);
+        camera.updateProjectionMatrix();
+        updateCamera();
+      }
+
+      window.addEventListener('resize', handleResize);
+
+      // ---------- Player Throw Action ----------
+      function attemptThrow() {
+        if (state.over || state.modalOpen) return;
+        SFX.ensure();
+
+        if (!state.started) {
+          state.started = true;
+          elStartBanner.classList.add('hidden');
+        }
+
+        if (state.reloadCooldown > 0) return;
+        if (state.mode === 'race' && state.nextSlotIndex >= state.totalSlots) return;
+
+        if (state.mode === 'endless' && state.nextSlotIndex > state.totalSlots - 25) {
+          state.totalSlots += 40;
+          worldGroup.remove(towerMesh);
+          worldGroup.remove(crownMesh);
+          buildTowerGeometry(state.totalSlots);
+        }
+
+        const targetIndex = state.nextSlotIndex;
+        const targetY = slotY(targetIndex);
+        const skin = getActiveKnifeSkin();
+        const knifeMesh = createKnifeMesh(skin.handle, skin.accent, skin.blade, true);
+        knifeMesh.position.set(READY_KNIFE_X, targetY, 0.22);
+        worldGroup.add(knifeMesh);
+
+        state.flyingKnives.push({
+          index: targetIndex,
+          y: targetY,
+          x: READY_KNIFE_X,
+          mesh: knifeMesh,
+          checkedBall: false,
+          deflected: false,
+          vx: -34,
+          vy: 0,
+          vrot: 0
+        });
+
+        state.nextSlotIndex++;
+        state.reloadCooldown = 0.095;
+        SFX.throwKnife();
+      }
+
+      function updateCrosshairAndHand(t) {
+        const y = slotY(state.nextSlotIndex);
+        if (crosshairMesh) {
+          const hide = state.mode === 'race' && state.nextSlotIndex >= state.totalSlots;
+          crosshairMesh.visible = !hide;
+          crosshairMesh.position.set(TOWER_RIGHT_SURFACE_X + 0.04, y, 0.22);
+
+          const inDanger = Math.abs(state.ballY - y) < 0.44;
+          const pulse = 1 + Math.sin(t * 9) * 0.08;
+          crosshairMesh.scale.set(pulse, pulse, 1);
+          crosshairMesh.material.color.setHex(inDanger ? 0xf43f5e : 0x16a34a);
+        }
+
+        if (readyKnife) {
+          const hideHand = (state.mode === 'race' && state.nextSlotIndex >= state.totalSlots) || state.reloadCooldown > 0.04;
+          readyKnife.visible = !hideHand;
+          const bob = Math.sin(t * 5.5) * 0.06;
+          readyKnife.position.y += (y - readyKnife.position.y) * 0.32;
+          readyKnife.position.x = READY_KNIFE_X + bob;
+          readyKnife.rotation.z = -0.04 + Math.sin(t * 4) * 0.025;
+        }
+      }
+
+      // ---------- End of Round ----------
+      function finishRound(won, reasonText) {
+        if (state.over) return;
+        state.over = true;
+
+        const elIcon = document.getElementById('result-icon');
+        const elTitle = document.getElementById('result-title');
+        const elSub = document.getElementById('result-subtitle');
+        const elStars = document.getElementById('result-stars');
+        const elNextBtn = document.getElementById('btn-modal-next');
+
+        let coinReward = Math.max(10, Math.round(state.score / 35) + state.roundCoins);
+        if (won) {
+          coinReward += 45 + state.hearts * 15;
+          SFX.win();
+          if (typeof window.confetti === 'function') {
+            window.confetti({ particleCount: 85, spread: 70, origin: { y: 0.55 } });
+          }
+          elIcon.textContent = '🏁';
+          elTitle.textContent = '第 ' + state.stage + ' 关 完美登顶！';
+          elSub.textContent = reasonText || '彩球稳稳弹上黑白终点台！';
+          let starsHtml = '';
+          for (let i = 0; i < 3; i++) {
+            starsHtml += '<span>' + (i < state.hearts ? '⭐' : '☆') + '</span>';
+          }
+          elStars.innerHTML = starsHtml;
+          elStars.classList.remove('hidden');
+          elNextBtn.textContent = '挑战第 ' + (state.stage + 1) + ' 关 →';
+          state.stage++;
+          saveData.stage = state.stage;
+        } else {
+          elIcon.textContent = state.mode === 'endless' ? '🚀' : '💥';
+          elTitle.textContent = state.mode === 'endless' ? '无尽挑战结算' : '差一点就登顶了！';
+          elSub.textContent = reasonText || '调整出刀节奏，趁彩球弹起时连续垫刀';
+          elStars.classList.add('hidden');
+          elNextBtn.textContent = '再来一局 ↻';
+        }
+
+        saveData.coins += coinReward;
+        if (state.score > saveData.bestScore) {
+          saveData.bestScore = state.score;
+        }
+        writeSave();
+        updateHUD();
+
+        document.getElementById('res-score').textContent = String(state.score);
+        document.getElementById('res-combo').textContent = 'x' + state.maxCombo;
+        document.getElementById('res-coins').textContent = '+' + coinReward;
+
+        setTimeout(function () {
+          elResultModal.classList.remove('hidden');
+        }, 420);
+      }
+
+      // ---------- Skin Workshop Rendering ----------
+      function renderShop() {
+        document.getElementById('shop-coins').textContent = String(saveData.coins);
+
+        const kGrid = document.getElementById('knife-skins-grid');
+        kGrid.innerHTML = '';
+        KNIFE_SKINS.forEach(function (skin) {
+          const unlocked = saveData.unlockedKnives.indexOf(skin.id) !== -1;
+          const active = saveData.knifeSkin === skin.id;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'p-3 rounded-2xl border-2 text-left transition flex items-center justify-between ' +
+            (active ? 'border-blue-500 bg-blue-50/70' : 'border-slate-100 hover:border-sky-200 bg-slate-50/70');
+
+          btn.innerHTML =
+            '<div class="flex items-center gap-2.5">' +
+              '<span class="w-5 h-5 rounded-full border border-white shadow" style="background:' + skin.handle + '"></span>' +
+              '<div>' +
+                '<div class="text-xs font-extrabold text-slate-800">' + skin.name + '</div>' +
+                '<div class="text-[11px] font-bold ' + (active ? 'text-blue-600' : unlocked ? 'text-emerald-600' : 'text-amber-600') + '">' +
+                  (active ? '已装备' : unlocked ? '点击装备' : ('🪙 ' + skin.cost)) +
+                '</div>' +
+              '</div>' +
+            '</div>';
+
+          btn.addEventListener('click', function () {
+            if (unlocked) {
+              saveData.knifeSkin = skin.id;
+              writeSave();
+              refreshActiveSkinsInScene();
+              renderShop();
+            } else if (saveData.coins >= skin.cost) {
+              saveData.coins -= skin.cost;
+              saveData.unlockedKnives.push(skin.id);
+              saveData.knifeSkin = skin.id;
+              writeSave();
+              updateHUD();
+              refreshActiveSkinsInScene();
+              renderShop();
+              SFX.win();
+            } else {
+              showToast('金币不足，多闯几关即可解锁！', 'bg-amber-600/95');
+            }
+          });
+          kGrid.appendChild(btn);
+        });
+
+        const bGrid = document.getElementById('ball-skins-grid');
+        bGrid.innerHTML = '';
+        BALL_SKINS.forEach(function (skin) {
+          const unlocked = saveData.unlockedBalls.indexOf(skin.id) !== -1;
+          const active = saveData.ballSkin === skin.id;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'p-3 rounded-2xl border-2 text-left transition flex items-center justify-between ' +
+            (active ? 'border-blue-500 bg-blue-50/70' : 'border-slate-100 hover:border-sky-200 bg-slate-50/70');
+
+          const grad = 'linear-gradient(135deg, ' + skin.colors[0] + ' 0%, ' + skin.colors[1] + ' 50%, ' + skin.colors[2] + ' 100%)';
+          btn.innerHTML =
+            '<div class="flex items-center gap-2.5">' +
+              '<span class="w-5 h-5 rounded-full border border-white shadow" style="background:' + grad + '"></span>' +
+              '<div>' +
+                '<div class="text-xs font-extrabold text-slate-800">' + skin.name + '</div>' +
+                '<div class="text-[11px] font-bold ' + (active ? 'text-blue-600' : unlocked ? 'text-emerald-600' : 'text-amber-600') + '">' +
+                  (active ? '已装备' : unlocked ? '点击装备' : ('🪙 ' + skin.cost)) +
+                '</div>' +
+              '</div>' +
+            '</div>';
+
+          btn.addEventListener('click', function () {
+            if (unlocked) {
+              saveData.ballSkin = skin.id;
+              writeSave();
+              refreshActiveSkinsInScene();
+              renderShop();
+            } else if (saveData.coins >= skin.cost) {
+              saveData.coins -= skin.cost;
+              saveData.unlockedBalls.push(skin.id);
+              saveData.ballSkin = skin.id;
+              writeSave();
+              updateHUD();
+              refreshActiveSkinsInScene();
+              renderShop();
+              SFX.win();
+            } else {
+              showToast('金币不足，多闯几关即可解锁！', 'bg-amber-600/95');
+            }
+          });
+          bGrid.appendChild(btn);
+        });
+      }
+
+      function refreshActiveSkinsInScene() {
+        if (playerBall) {
+          const bSkin = getActiveBallSkin();
+          playerBall.material.map = makeBeachBallTexture(bSkin.colors);
+          playerBall.material.needsUpdate = true;
+        }
+        if (readyKnife) {
+          const pos = readyKnife.position.clone();
+          worldGroup.remove(readyKnife);
+          const kSkin = getActiveKnifeSkin();
+          readyKnife = createKnifeMesh(kSkin.handle, kSkin.accent, kSkin.blade, true);
+          readyKnife.position.copy(pos);
+          worldGroup.add(readyKnife);
+        }
+      }
+
+      // ---------- Main Physics & Animation Loop ----------
+      const GRAVITY = -22.5;
+      const STD_BOUNCE_VY = 12.6;
+      let lastTime = performance.now();
+      let elapsed = 0;
+      let animFrameId = null;
+
+      function stepSimulation(dt) {
+        elapsed += dt;
+
+        if (state.reloadCooldown > 0) state.reloadCooldown = Math.max(0, state.reloadCooldown - dt);
+        if (state.invulnTimer > 0) state.invulnTimer = Math.max(0, state.invulnTimer - dt);
+        if (state.shakeTimer > 0) state.shakeTimer = Math.max(0, state.shakeTimer - dt);
+
+        // Animate Sliding Armor Plates
+        for (let i = 0; i < state.armorPlates.length; i++) {
+          const ap = state.armorPlates[i];
+          const offsetZ = Math.sin(elapsed * ap.speed + ap.phase) * 0.72;
+          ap.mesh.position.z = 0.18 + offsetZ;
+          ap.blocking = Math.abs(offsetZ) < 0.28;
+          ap.mesh.material.emissive.setHex(ap.blocking ? 0x7f1d1d : 0x000000);
+        }
+
+        // Animate Bonus Rings
+        for (let i = 0; i < state.bonusRings.length; i++) {
+          const br = state.bonusRings[i];
+          if (br.collected) continue;
+          br.mesh.rotation.y = elapsed * 2.6 + br.index;
+          if (Math.abs(state.ballY - br.y) < 0.62) {
+            br.collected = true;
+            br.mesh.visible = false;
+            state.roundCoins += 15;
+            const bonusPts = 120 + state.combo * 20;
+            state.score += bonusPts;
+            state.ballVY = Math.max(state.ballVY, STD_BOUNCE_VY * 1.22);
+            spawnBurstParticles(BALL_X, br.y, 0.25, [0xfacc15, 0xfef08a, 0xf97316], 14);
+            spawnFloatingScore(bonusPts, '金币环');
+            SFX.bounce(true);
+            updateHUD();
+          }
+        }
+
+        // Update Flying Knives
+        for (let i = state.flyingKnives.length - 1; i >= 0; i--) {
+          const fk = state.flyingKnives[i];
+          if (fk.deflected) {
+            fk.x += fk.vx * dt;
+            fk.y += fk.vy * dt;
+            fk.vy += GRAVITY * dt;
+            fk.mesh.position.set(fk.x, fk.y, 0.35);
+            fk.mesh.rotation.z += fk.vrot * dt;
+            if (fk.y < state.camY - 10) {
+              worldGroup.remove(fk.mesh);
+              state.flyingKnives.splice(i, 1);
+            }
+            continue;
+          }
+
+          const prevX = fk.x;
+          fk.x += fk.vx * dt;
+          fk.mesh.position.x = fk.x;
+
+          // 1. Check collision with Bouncing Beach Ball while blade crosses BALL_X
+          const tipX = fk.x - 1.02;
+          if (!fk.checkedBall && tipX <= BALL_X + 0.36 && prevX - 1.02 >= BALL_X - 0.45) {
+            if (Math.abs(state.ballY - fk.y) < 0.44 && state.invulnTimer <= 0 && state.started && !state.over) {
+              fk.checkedBall = true;
+              fk.deflected = true;
+              fk.vx = 7.5;
+              fk.vy = 5.5;
+              fk.vrot = -11;
+              state.nextSlotIndex = Math.min(state.nextSlotIndex, fk.index);
+              state.combo = 0;
+              state.hearts--;
+              state.invulnTimer = 0.85;
+              state.shakeTimer = 0.28;
+              state.reloadCooldown = 0.28;
+              SFX.stabBall();
+              triggerDamageFlash();
+              spawnBurstParticles(BALL_X, state.ballY, 0.3, [0xef4444, 0xfacc15, 0x3b82f6], 18);
+              showToast('扎到彩球了！趁球弹起离开准星再出刀', 'bg-rose-600/95');
+              updateHUD();
+
+              if (state.hearts <= 0) {
+                finishRound(false, '彩球被飞刀扎破了 3 次，看准弹跳空档再出手！');
+              }
+              continue;
+            }
+          }
+
+          // 2. Check impact with Tower Wall (or Sliding Iron Armor)
+          const embedX = TOWER_RIGHT_SURFACE_X + EMBED_OFFSET_X;
+          if (fk.x <= embedX) {
+            const armor = state.armorPlates.find(function (a) { return a.index === fk.index && a.blocking; });
+            if (armor) {
+              fk.deflected = true;
+              fk.vx = 9.0;
+              fk.vy = 6.2;
+              fk.vrot = -13;
+              state.nextSlotIndex = Math.min(state.nextSlotIndex, fk.index);
+              state.combo = 0;
+              state.reloadCooldown = 0.34;
+              state.shakeTimer = 0.16;
+              SFX.clang();
+              spawnBurstParticles(TOWER_RIGHT_SURFACE_X + 0.1, fk.y, 0.25, [0xfbbf24, 0xf8fafc, 0x94a3b8], 12);
+              showToast('撞上铁甲护板！等护板滑开再射', 'bg-slate-800/95');
+              updateHUD();
+              continue;
+            }
+
+            worldGroup.remove(fk.mesh);
+            state.flyingKnives.splice(i, 1);
+            spawnEmbeddedKnife(fk.index, true);
+
+            state.combo++;
+            if (state.combo > state.maxCombo) state.maxCombo = state.combo;
+
+            const gained = 38 + state.combo * 24;
+            state.score += gained;
+            SFX.embed(state.combo);
+            spawnFloatingScore(gained, '');
+            spawnBurstParticles(
+              TOWER_RIGHT_SURFACE_X + 0.08,
+              fk.y,
+              0.24,
+              [0x22c55e, 0xf43f5e, 0x38bdf8, 0xfacc15],
+              10
+            );
+            updateHUD();
+          }
+        }
+
+        // Update Embedded Knife Wobble & Spring Flex
+        for (let i = 0; i < state.embeddedKnives.length; i++) {
+          const ek = state.embeddedKnives[i];
+          if (ek.wobble > 0.005) {
+            ek.wobble *= Math.pow(0.04, dt);
+          } else {
+            ek.wobble = 0;
+          }
+          if (ek.bend > 0.005) {
+            ek.bend *= Math.pow(0.02, dt);
+          } else {
+            ek.bend = 0;
+          }
+          ek.mesh.rotation.z = Math.sin(elapsed * 38) * ek.wobble * 0.16 - ek.bend * 0.22;
+        }
+
+        for (let i = 0; i < state.rivalKnives.length; i++) {
+          const rk = state.rivalKnives[i];
+          if (rk.wobble > 0.005) {
+            rk.wobble *= Math.pow(0.05, dt);
+            rk.mesh.rotation.z = Math.sin(elapsed * 34) * rk.wobble * 0.14;
+          }
+        }
+
+        // Player Beach Ball Bounce Physics
+        const prevBallY = state.ballY;
+        state.ballVY += GRAVITY * dt;
+        state.ballY += state.ballVY * dt;
+
+        if (state.ballVY < 0 && state.embeddedKnives.length > 0) {
+          let bestKnife = null;
+          let topPlantedY = BASE_SLOT_Y;
+          for (let i = 0; i < state.embeddedKnives.length; i++) {
+            const k = state.embeddedKnives[i];
+            if (k.y > topPlantedY) topPlantedY = k.y;
+            const surfaceY = k.y + 0.42;
+            if (prevBallY >= surfaceY - 0.18 && state.ballY <= surfaceY + 0.08) {
+              if (!bestKnife || k.y > bestKnife.y) bestKnife = k;
+            }
+          }
+
+          const lowestSurface = state.embeddedKnives[0].y + 0.42;
+          if (!bestKnife && state.ballY <= lowestSurface) {
+            bestKnife = state.embeddedKnives[0];
+          }
+
+          if (bestKnife) {
+            state.ballY = bestKnife.y + 0.42;
+            bestKnife.bend = 1.0;
+
+            const gapAbove = Math.max(0, topPlantedY - bestKnife.y);
+            const targetApex = Math.max(bestKnife.y + 3.15 * SLOT_STEP, topPlantedY + 2.35 * SLOT_STEP);
+            const neededVY = Math.sqrt(Math.max(80, 2 * Math.abs(GRAVITY) * (targetApex - state.ballY)));
+            state.ballVY = Math.min(24.5, neededVY);
+            state.ballSquash = 1.0;
+            if (state.started && !state.over) {
+              SFX.bounce(gapAbove > SLOT_STEP * 1.5);
+            }
+          }
+        }
+
+        if (playerBall) {
+          state.ballSquash *= Math.pow(0.015, dt);
+          const sx = 1 + state.ballSquash * 0.24;
+          const sy = 1 - state.ballSquash * 0.22;
+          playerBall.scale.set(sx, sy, sx);
+          playerBall.position.y = state.ballY;
+          playerBall.rotation.z -= dt * 2.6;
+          playerBall.rotation.x += dt * 1.4;
+          playerBall.visible = state.invulnTimer <= 0 || Math.floor(elapsed * 20) % 2 === 0;
+        }
+
+        // Check Summit Victory in Race Mode
+        if (state.mode === 'race' && state.started && !state.over) {
+          const allKnivesPlanted = state.embeddedKnives.length >= state.totalSlots;
+          if ((allKnivesPlanted && state.ballY >= state.towerTopY - 0.2) || state.ballY >= state.towerTopY + 0.35) {
+            finishRound(true, '手速惊人！你抢在左侧对手之前登顶终点台！');
+          }
+        }
+
+        // AI Rival Climbing Logic
+        if (state.mode === 'race' && state.started && !state.over) {
+          const baseInterval = Math.max(0.30, 0.64 - (state.stage - 1) * 0.045);
+          state.rivalTimer -= dt;
+          if (state.rivalTimer <= 0 && state.rivalSlotIndex < state.totalSlots) {
+            spawnEmbeddedKnife(state.rivalSlotIndex, false);
+            state.rivalSlotIndex++;
+            state.rivalTimer = baseInterval * (0.85 + Math.random() * 0.35);
+            updateHUD();
+          }
+
+          if (rivalBall) {
+            state.rivalBallVY += GRAVITY * dt;
+            state.rivalBallY += state.rivalBallVY * dt;
+            const rivalTopKnifeY = slotY(Math.max(0, state.rivalSlotIndex - 1)) + 0.38;
+            if (state.rivalBallVY < 0 && state.rivalBallY <= rivalTopKnifeY) {
+              state.rivalBallY = rivalTopKnifeY;
+              state.rivalBallVY = 10.8;
+            }
+            rivalBall.position.y = state.rivalBallY;
+            rivalBall.rotation.z += dt * 2.8;
+
+            if (state.rivalSlotIndex >= state.totalSlots && state.rivalBallY >= state.towerTopY + 0.25) {
+              finishRound(false, '左侧粉色飞刀对手先一步登顶了，加快连击节奏！');
+            }
+          }
+        }
+
+        // Update Confetti / Impact Particles
+        for (let i = state.particles.length - 1; i >= 0; i--) {
+          const p = state.particles[i];
+          p.life -= dt;
+          p.vy += GRAVITY * 0.65 * dt;
+          p.mesh.position.x += p.vx * dt;
+          p.mesh.position.y += p.vy * dt;
+          p.mesh.position.z += p.vz * dt;
+          p.mesh.rotation.x += dt * 7;
+          p.mesh.rotation.y += dt * 9;
+          if (p.life <= 0) {
+            worldGroup.remove(p.mesh);
+            state.particles.splice(i, 1);
+          }
+        }
+
+        // Smooth Camera Vertical Tracking
+        const focusY = Math.max(
+          BASE_SLOT_Y + 2.5,
+          Math.min(state.ballY + 0.8, slotY(state.nextSlotIndex) + 1.2)
+        );
+        state.camY += (focusY - state.camY) * Math.min(1, dt * 6.5);
+
+        updateCrosshairAndHand(elapsed);
+        updateCamera();
+        if (state.mode === 'race' && state.started && !state.over) {
+          updateHUD();
+        }
+      }
+
+      function loop(now) {
+        const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+        lastTime = now;
+
+        if (!state.modalOpen) {
+          stepSimulation(dt);
+        }
+        renderer.render(scene, camera);
+        animFrameId = window.requestAnimationFrame(loop);
+      }
+
+      // ---------- Controls & Event Listeners ----------
+      canvas.addEventListener('pointerdown', function (e) {
+        e.preventDefault();
+        attemptThrow();
+      });
+
+      elStartBanner.addEventListener('pointerdown', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        attemptThrow();
+      });
+
+      document.getElementById('btn-throw').addEventListener('pointerdown', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        attemptThrow();
+      });
+
+      window.addEventListener('keydown', function (e) {
+        if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyJ' || e.code === 'Enter') {
+          if (!state.modalOpen && !state.over) {
+            e.preventDefault();
+            attemptThrow();
+          } else if (!elResultModal.classList.contains('hidden') && (e.code === 'Space' || e.code === 'Enter')) {
+            e.preventDefault();
+            elResultModal.classList.add('hidden');
+            initLevel();
+          }
+        }
+      });
+
+      elModeBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        state.mode = state.mode === 'race' ? 'endless' : 'race';
+        showToast(state.mode === 'race' ? '已切换：竞速闯关（抢先对手登顶）' : '已切换：无尽冲天（冲击最高分）', 'bg-sky-700/95');
+        initLevel();
+      });
+
+      document.getElementById('btn-sound').addEventListener('click', function (e) {
+        e.stopPropagation();
+        SFX.muted = !SFX.muted;
+        e.currentTarget.textContent = SFX.muted ? '🔇' : '🔊';
+        if (!SFX.muted) SFX.ensure();
+      });
+
+      document.getElementById('btn-restart').addEventListener('click', function (e) {
+        e.stopPropagation();
+        initLevel();
+      });
+
+      function openShop() {
+        state.modalOpen = true;
+        renderShop();
+        elShopModal.classList.remove('hidden');
+      }
+
+      function closeShop() {
+        state.modalOpen = false;
+        elShopModal.classList.add('hidden');
+        lastTime = performance.now();
+      }
+
+      document.getElementById('btn-shop').addEventListener('click', function (e) {
+        e.stopPropagation();
+        openShop();
+      });
+
+      document.getElementById('btn-close-shop').addEventListener('click', function (e) {
+        e.stopPropagation();
+        closeShop();
+      });
+
+      document.getElementById('btn-modal-shop').addEventListener('click', function (e) {
+        e.stopPropagation();
+        elResultModal.classList.add('hidden');
+        openShop();
+      });
+
+      document.getElementById('btn-modal-next').addEventListener('click', function (e) {
+        e.stopPropagation();
+        elResultModal.classList.add('hidden');
+        initLevel();
+      });
+
+      elShopModal.addEventListener('click', function (e) {
+        if (e.target === elShopModal) closeShop();
+      });
+
+      // Start on load
+      window.addEventListener('load', function () {
+        handleResize();
+        initLevel();
+        if (animFrameId) window.cancelAnimationFrame(animFrameId);
+        lastTime = performance.now();
+        animFrameId = window.requestAnimationFrame(loop);
+      });
+    })();
+  </script>
+</body>
+</html>

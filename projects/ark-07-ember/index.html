@@ -1,0 +1,2314 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>薪火七号 (ARK-07: EMBER) — 双域空间与千人底舱可玩原型</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: #070a0d; color: #e2e8f0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    #gameCanvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+    #gameCanvas:active { cursor: grabbing; }
+    .glass-panel {
+      background: rgba(10, 15, 20, 0.82);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+    }
+    .amber-glow { box-shadow: 0 0 18px rgba(245, 158, 11, 0.26); }
+    .cyan-glow { box-shadow: 0 0 18px rgba(56, 189, 248, 0.24); }
+    .danger-glow { box-shadow: 0 0 22px rgba(239, 68, 68, 0.45); }
+    .pip-frame {
+      border: 1px solid rgba(245, 158, 11, 0.5);
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.65);
+    }
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.5); }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 3px; }
+  </style>
+</head>
+<body class="relative w-full h-full select-none">
+  <!-- Single-Context WebGL Viewport (renders both Fullscreen & Dual-Domain Scissor PiP) -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- Picture-in-Picture Dual-Domain Live Sync Window Frame (Transparent interior rendered via WebGL Scissor) -->
+  <div id="pipContainer" class="fixed top-16 right-3 z-20 w-52 sm:w-64 rounded-lg overflow-hidden pip-frame pointer-events-auto">
+    <div class="flex items-center justify-between px-2.5 py-1 bg-slate-950/92 border-b border-slate-700/60 text-[11px]">
+      <span id="pipTitle" class="font-semibold text-amber-300 flex items-center gap-1.5">
+        <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
+        域B 同服投影 (+500km)
+      </span>
+      <button id="btnSwapFromPip" type="button" class="text-sky-300 hover:text-sky-200 underline text-[10px]">切至此端</button>
+    </div>
+    <div id="pipViewportSlot" class="relative w-full h-32 sm:h-36 bg-transparent pointer-events-none">
+      <div class="absolute bottom-1 left-1.5 right-1.5 flex justify-between text-[10px] mono text-slate-200 bg-black/65 px-1.5 py-0.5 rounded">
+        <span>R=260m · 1G</span>
+        <span id="pipThetaReadout">θ=0.00 rad</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Center Crosshair & Reticle -->
+  <div id="crosshairWrap" class="fixed inset-0 pointer-events-none z-10 flex items-center justify-center">
+    <div class="relative flex items-center justify-center">
+      <div id="crosshairDot" class="w-1.5 h-1.5 rounded-full bg-amber-300/90 shadow"></div>
+      <div id="crosshairRing" class="absolute w-6 h-6 rounded-full border border-sky-200/45 transition-transform duration-100"></div>
+    </div>
+  </div>
+
+  <!-- Top Navigation & Dual-Domain Bar -->
+  <header class="fixed top-0 left-0 right-0 z-30 px-2.5 py-2 flex flex-wrap items-center justify-between gap-2 glass-panel border-b border-slate-700/50">
+    <div class="flex items-center gap-2.5">
+      <div class="w-7 h-7 rounded bg-gradient-to-br from-amber-400/90 to-amber-700 flex items-center justify-center text-slate-950 font-bold text-xs shadow">
+        07
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-xs sm:text-sm font-bold tracking-wide text-slate-100">薪火七号 <span class="text-amber-400 mono">ARK-07: EMBER</span></h1>
+          <span id="zoneBadge" class="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-sky-950/90 text-sky-300 border border-sky-700/50">第一幕 · 07检疫底舱</span>
+        </div>
+        <p class="hidden lg:block text-[10px] text-slate-400">同服双域空间架构 · 千人公民四级水合漏斗 · 暴力破拆与暗网偷渡原型</p>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-1.5">
+      <div class="inline-flex rounded-md p-0.5 bg-slate-900/90 border border-slate-700/70">
+        <button id="btnDomainA" type="button" class="px-2.5 py-1 rounded text-xs font-semibold bg-sky-600 text-white transition">
+          玩家1 · 域A环内平直
+        </button>
+        <button id="btnDomainB" type="button" class="px-2.5 py-1 rounded text-xs font-semibold text-slate-300 hover:text-white transition">
+          玩家2 · 域B环外太空
+        </button>
+      </div>
+
+      <button id="btnTogglePip" type="button" class="px-2 py-1 rounded text-xs glass-panel hover:bg-slate-800/80 text-amber-300 border border-amber-500/30 transition">
+        双端同屏: 开
+      </button>
+
+      <button id="btnCycleShift" type="button" class="px-2 py-1 rounded text-xs glass-panel hover:bg-slate-800/80 text-sky-200 transition">
+        班次: 白班 5400K
+      </button>
+
+      <div class="relative">
+        <select id="teleportSelect" aria-label="快速跳转扇区" class="px-2 py-1 rounded text-xs bg-slate-900/95 text-slate-200 border border-slate-700 focus:outline-none focus:border-amber-400">
+          <option value="" selected disabled>快速落位测试...</option>
+          <option value="tier0">西区 · Tier-0 蜂巢窄房&1.6m走廊</option>
+          <option value="lumina">西极 · 启明白金工分巨钟&食堂</option>
+          <option value="greystreet">中区 · 灰街黑市&Tier-1工坊</option>
+          <option value="lift07">北壁 · 07号重型升舱巨井(破舱)</option>
+          <option value="checkpoint">东界 · 12秒喷淋抽税检疫哨卡</option>
+          <option value="hydro">东区 · 3号水培深坑猎场</option>
+          <option value="sewer">地下 · -3.5m 排污偷渡暗网</option>
+        </select>
+      </div>
+
+      <button id="btnAudioToggle" type="button" class="px-2 py-1 rounded text-xs glass-panel hover:bg-slate-800/80 text-slate-200">
+        音效: 开
+      </button>
+
+      <button id="btnHelpToggle" type="button" class="px-2 py-1 rounded text-xs glass-panel hover:bg-slate-800/80 text-amber-200 font-semibold">
+        指南
+      </button>
+    </div>
+  </header>
+
+  <!-- LUMINA Broadcast Banner -->
+  <div id="luminaBanner" class="fixed top-14 left-1/2 -translate-x-1/2 z-20 max-w-lg w-[92%] sm:w-auto px-3.5 py-1.5 rounded-full glass-panel border border-amber-300/35 flex items-center gap-2.5 pointer-events-none transition-opacity duration-300">
+    <span id="luminaIris" class="w-3 h-3 rounded-full bg-gradient-to-tr from-amber-200 via-amber-400 to-white shadow flex-shrink-0"></span>
+    <span id="luminaText" class="text-xs text-amber-100 truncate">【启明 LUMINA】白班高压工矿光维持中。灰烬城寨在册乘员 1,050 名，祝您工分顺遂。</span>
+  </div>
+
+  <!-- Left Telemetry & Ecosystem Funnel Drawer -->
+  <aside id="telemetryPanel" class="fixed top-16 left-2.5 z-20 w-60 sm:w-64 rounded-lg glass-panel p-2.5 text-xs space-y-2 transition-transform duration-200 max-h-[calc(100vh-11rem)] overflow-y-auto">
+    <div class="flex items-center justify-between border-b border-slate-700/60 pb-1">
+      <span class="font-semibold text-slate-200 flex items-center gap-1.5">
+        <span class="w-2 h-2 rounded-sm bg-sky-400"></span>双域 LWC & 生态遥测
+      </span>
+      <button id="btnCollapseTelemetry" type="button" class="text-[10px] text-slate-400 hover:text-slate-200 px-1">收起</button>
+    </div>
+
+    <div id="telemetryBody" class="space-y-2">
+      <div class="bg-slate-950/65 rounded p-2 border border-slate-800 space-y-1">
+        <div class="flex justify-between text-[11px]">
+          <span class="text-slate-400">域A 平直坐标 (s,u,h)</span>
+          <span id="coordDomainA" class="mono text-sky-300">-88.0, -17.3, 0.0m</span>
+        </div>
+        <div class="flex justify-between text-[11px]">
+          <span class="text-slate-400">域B 向心投影角 θ</span>
+          <span id="coordTheta" class="mono text-amber-300">0.000 rad</span>
+        </div>
+        <div class="flex justify-between text-[11px]">
+          <span class="text-slate-400">域B 轨道坐标 (+500km)</span>
+          <span id="coordDomainB" class="mono text-amber-200/90">(0m, -260m)</span>
+        </div>
+      </div>
+
+      <div class="bg-slate-950/65 rounded p-2 border border-slate-800 space-y-1">
+        <div class="flex justify-between items-center">
+          <span class="text-[11px] font-semibold text-slate-300">千人公民漏斗 (1,050人)</span>
+          <span id="citizenShiftTag" class="text-[10px] px-1.5 py-0.2 rounded bg-sky-950 text-sky-300">白班流转</span>
+        </div>
+        <div class="grid grid-cols-3 gap-1 text-center pt-0.5">
+          <div class="bg-slate-900/90 rounded p-1">
+            <div class="text-[10px] text-slate-400">归寝亮窗</div>
+            <div id="statSleeping" class="mono font-semibold text-amber-300">412</div>
+          </div>
+          <div class="bg-slate-900/90 rounded p-1">
+            <div class="text-[10px] text-slate-400">街面在途</div>
+            <div id="statStreet" class="mono font-semibold text-sky-300">638</div>
+          </div>
+          <div class="bg-slate-900/90 rounded p-1">
+            <div class="text-[10px] text-slate-400">&lt;12m水合</div>
+            <div id="statHydrated" class="mono font-semibold text-emerald-300">4</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-slate-950/65 rounded p-2 border border-slate-800 space-y-1.5">
+        <div class="flex justify-between text-[11px]">
+          <span class="text-slate-400">当前置业阶层</span>
+          <span id="housingTierText" class="font-semibold text-amber-300">Tier-0 蜂巢单人间</span>
+        </div>
+        <div class="flex justify-between text-[11px]">
+          <span class="text-slate-400">偷渡检修井状态</span>
+          <span id="hatchStateText" class="text-slate-400">市政铅封焊死</span>
+        </div>
+        <div class="flex justify-between items-center text-[11px]">
+          <span class="text-slate-400">启明监控区秩序</span>
+          <span id="luminaOrderBadge" class="px-1.5 py-0.5 rounded text-[10px] bg-emerald-950 text-emerald-300 border border-emerald-700/40">圣洁守护</span>
+        </div>
+        <button id="btnClearAlert" type="button" class="hidden w-full py-1 rounded bg-rose-900/80 hover:bg-rose-800 text-rose-100 text-[11px] font-semibold transition">
+          缴纳罚金解除 TITAN 清剿
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Contextual Interaction & Hold Progress Prompt -->
+  <div id="interactPromptWrap" class="hidden fixed bottom-28 left-1/2 -translate-x-1/2 z-20 px-4 py-2 rounded-lg glass-panel border border-amber-400/55 amber-glow text-center min-w-[260px]">
+    <div id="interactTitle" class="text-xs sm:text-sm font-semibold text-amber-200">按 [E] 互动</div>
+    <div id="interactSub" class="text-[11px] text-slate-300 mt-0.5"></div>
+    <div id="holdProgressWrap" class="hidden w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mt-1.5">
+      <div id="holdProgressBar" class="h-full bg-amber-400 w-0 transition-none"></div>
+    </div>
+  </div>
+
+  <!-- Domain B Orbital Support Control Bar -->
+  <div id="domainBControls" class="hidden fixed bottom-24 left-1/2 -translate-x-1/2 z-20 px-4 py-2.5 rounded-xl glass-panel border border-sky-400/40 cyan-glow flex flex-wrap items-center justify-center gap-2.5 w-[94%] max-w-xl">
+    <div class="text-xs text-slate-200">
+      <span class="font-bold text-sky-300">环外中央空间站舰桥：</span>直视 R=260m 旋转巨环，实时追踪玩家1向心信标并投放跨空域支援
+    </div>
+    <div class="flex items-center gap-2">
+      <button id="btnOrbitalDrop" type="button" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shadow transition">
+        向水培猎场发射轨道空投舱
+      </button>
+      <button id="btnOrbitalScan" type="button" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold text-xs shadow transition">
+        跨空域战术脉冲标定潜伏者
+      </button>
+    </div>
+  </div>
+
+  <!-- Bottom HUD: Economy, Contraband, Tools & Action Triggers -->
+  <footer class="fixed bottom-0 left-0 right-0 z-20 px-2.5 py-2 glass-panel border-t border-slate-700/60 flex flex-wrap items-center justify-between gap-2">
+    <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
+      <div class="px-2.5 py-1 rounded bg-slate-900/90 border border-slate-700/70">
+        <div class="text-[10px] text-slate-400">账户工分 (安全)</div>
+        <div id="bankCredits" class="mono text-xs sm:text-sm font-bold text-amber-300">260</div>
+      </div>
+      <div class="px-2.5 py-1 rounded bg-slate-900/90 border border-sky-800/60">
+        <div class="text-[10px] text-sky-300">随身战利工分 (过哨卡-15%)</div>
+        <div id="raidCredits" class="mono text-xs sm:text-sm font-bold text-sky-200">95</div>
+      </div>
+      <div class="px-2.5 py-1 rounded bg-slate-900/90 border border-emerald-800/60">
+        <div class="text-[10px] text-emerald-300">违禁异变样本 (过哨卡查扣)</div>
+        <div id="bioSamples" class="mono text-xs sm:text-sm font-bold text-emerald-300">0</div>
+      </div>
+      <div class="px-2.5 py-1 rounded bg-slate-900/90 border border-rose-900/60">
+        <div class="text-[10px] text-rose-300">护甲生命</div>
+        <div id="playerHp" class="mono text-xs sm:text-sm font-bold text-rose-200">100%</div>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 flex-wrap">
+      <button id="slotWeapon1" type="button" class="px-2.5 py-1.5 rounded text-xs font-semibold bg-amber-500/25 border border-amber-400 text-amber-200 transition">
+        [1] 导轨手枪
+      </button>
+      <button id="slotWeapon2" type="button" class="px-2.5 py-1.5 rounded text-xs font-semibold bg-slate-900/80 border border-slate-700 text-slate-300 hover:text-white transition">
+        [2] 振刀破拆锤
+      </button>
+      <button id="slotWeapon3" type="button" class="px-2.5 py-1.5 rounded text-xs font-semibold bg-slate-900/80 border border-slate-700 text-slate-300 hover:text-white transition">
+        [3] 铝热切割炬
+      </button>
+      <button id="btnOpenGunsmith" type="button" class="px-2.5 py-1.5 rounded text-xs font-semibold bg-slate-800/90 border border-slate-600 text-slate-300 hover:border-amber-400 transition">
+        [G] 改枪台
+      </button>
+      <button id="btnPrimaryAttack" type="button" class="px-3 py-1.5 rounded text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white shadow">
+        射击/空投 [J]
+      </button>
+      <button id="btnBreachAction" type="button" class="px-3 py-1.5 rounded text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 shadow">
+        破拆/交互 [F/E]
+      </button>
+    </div>
+  </footer>
+
+  <!-- Mobile Virtual Joystick -->
+  <div id="touchPadWrap" class="md:hidden fixed bottom-20 left-3 z-20 w-24 h-24 rounded-full bg-slate-900/55 border border-slate-600/50 flex items-center justify-center touch-none">
+    <div id="touchKnob" class="w-10 h-10 rounded-full bg-amber-400/70 shadow pointer-events-none"></div>
+  </div>
+
+  <!-- Tier-1 Rail Gunsmith Modal -->
+  <div id="gunsmithModal" class="hidden fixed inset-0 z-40 bg-black/70 flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-xl glass-panel border border-amber-400/40 p-4 space-y-3">
+      <div class="flex items-center justify-between border-b border-slate-700 pb-2">
+        <h2 class="text-sm font-bold text-amber-300">一阶导轨精密改枪台 (Tier-1 灰街工坊特权)</h2>
+        <button id="btnCloseGunsmith" type="button" class="text-xs text-slate-400 hover:text-white px-2 py-0.5 rounded bg-slate-800">关闭</button>
+      </div>
+      <p id="gunsmithLockNotice" class="text-xs text-rose-300 bg-rose-950/60 border border-rose-800/60 rounded p-2">
+        当前居住于 Tier-0 蜂巢筒子楼单人间（无改枪台且拉闸限电）。请前往中区灰街购置【Tier-1 灰街独立工坊小屋 (350工分)】解锁全套导轨改装！
+      </p>
+      <div class="space-y-2 text-xs">
+        <div class="flex items-center justify-between p-2 rounded bg-slate-900/90 border border-slate-800">
+          <div>
+            <div class="font-semibold text-slate-100">亚音速消音器总成</div>
+            <div class="text-[11px] text-slate-400">降低枪声惊动半径，水培深坑潜行猎杀利器</div>
+          </div>
+          <button id="btnModSuppressor" type="button" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-amber-500 hover:text-slate-950 font-semibold transition">未安装</button>
+        </div>
+        <div class="flex items-center justify-between p-2 rounded bg-slate-900/90 border border-slate-800">
+          <div>
+            <div class="font-semibold text-slate-100">启明光学微距识别镜</div>
+            <div class="text-[11px] text-slate-400">自动琥珀高亮标定人群中的拟态潜伏者与进化器官</div>
+          </div>
+          <button id="btnModOptic" type="button" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-amber-500 hover:text-slate-950 font-semibold transition">未安装</button>
+        </div>
+        <div class="flex items-center justify-between p-2 rounded bg-slate-900/90 border border-slate-800">
+          <div>
+            <div class="font-semibold text-slate-100">高能过载穿甲弹匣</div>
+            <div class="text-[11px] text-slate-400">对甲壳进化异变体伤害 +65%，远程一击震碎箱锁</div>
+          </div>
+          <button id="btnModMag" type="button" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-amber-500 hover:text-slate-950 font-semibold transition">未安装</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Architecture & Controls Guide Modal -->
+  <div id="helpModal" class="hidden fixed inset-0 z-40 bg-black/75 flex items-center justify-center p-4">
+    <div class="w-full max-w-xl rounded-xl glass-panel border border-sky-400/35 p-5 space-y-3 max-h-[88vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-700 pb-2">
+        <h2 class="text-base font-bold text-slate-100">《薪火七号 ARK-07: EMBER》网页垂直切片试玩指南</h2>
+        <button id="btnCloseHelp" type="button" class="text-xs text-slate-300 hover:text-white px-2.5 py-1 rounded bg-slate-800">开始体验</button>
+      </div>
+      <div class="grid sm:grid-cols-2 gap-2.5 text-xs text-slate-300">
+        <div class="p-2.5 rounded bg-slate-900/85 border border-slate-800 space-y-1">
+          <div class="font-bold text-sky-300">1. 同服双域空间架构 (Tab / 顶部切换)</div>
+          <p>玩家1在<strong>域A</strong>体验 100% 纯平底舱街区；玩家2在<strong>域B (+500km 空间站)</strong>直视 R=260m 真实旋转圆环巨构，实时映射 θ(s,t)=s/R+ωt 并可向域A投放轨道空投舱。</p>
+        </div>
+        <div class="p-2.5 rounded bg-slate-900/85 border border-slate-800 space-y-1">
+          <div class="font-bold text-amber-300">2. 四级置业与不对称偷渡井</div>
+          <p>出生在<strong>Tier-0 蜂巢窄房+1.6m走廊</strong>；攒够 350 工分在灰街购置<strong>Tier-1 独立工坊小屋</strong>，用铝热焊炬熔断后院井盖铅封，打通<strong>-3.5m 排污暗网</strong>，绕过东区哨卡 15% 抽税与违禁样本查扣！</p>
+        </div>
+        <div class="p-2.5 rounded bg-slate-900/85 border border-slate-800 space-y-1">
+          <div class="font-bold text-emerald-300">3. 暴力破拆 & 怪物食谱进化</div>
+          <p>无读条开箱！靠近东区水培深坑物资箱按 <strong>[F]</strong> 劈飞锁扣爆出磁吸战利品。深坑异变体会吞噬养分实时长出<strong>甲壳护盾 / 酸液囊泡</strong>。</p>
+        </div>
+        <div class="p-2.5 rounded bg-slate-900/85 border border-slate-800 space-y-1">
+          <div class="font-bold text-purple-300">4. 破舱奇观 & 启明零容忍裁决</div>
+          <p>启动北壁<strong>07号升舱巨井</strong>冲破 28m 顶盖，仰望新伊甸横跨天穹的巨环大陆！切勿在监控区向灰籍公民开火，否则触发<strong>TITAN 机甲</strong>清剿。</p>
+        </div>
+      </div>
+      <div class="text-[11px] text-slate-300 bg-slate-950/80 p-2.5 rounded border border-slate-800">
+        <strong>操作键位：</strong> <span class="mono text-amber-300">W A S D</span> 移动 · <strong>按住鼠标左键拖拽</strong> 自由环视 · <span class="mono text-amber-300">Space</span> 跳跃 · <span class="mono text-amber-300">J</span> 射击 · <span class="mono text-amber-300">F</span> 暴力破拆锁扣 · <span class="mono text-amber-300">E</span> 互动/长按 6.0s 旋开井底手轮 · <span class="mono text-amber-300">Tab</span> 切换域A/域B客户端。顶部下拉框支持<strong>一键落位各核心扇区</strong>！
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div id="toastStack" class="fixed bottom-16 right-3 z-30 flex flex-col gap-1.5 pointer-events-none max-w-xs"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. PROCEDURAL WEB AUDIO SYNTHESIZER (Zero External Sound Files)
+      // =========================================================================
+      const SoundFX = {
+        ctx: null,
+        enabled: true,
+        init() {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) this.ctx = new AudioCtx();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume();
+          }
+        },
+        play(type) {
+          if (!this.enabled) return;
+          this.init();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+
+          if (type === 'shoot') {
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(420, now);
+            osc.frequency.exponentialRampToValueAtTime(65, now + 0.11);
+            gain.gain.setValueAtTime(0.15, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+            osc.start(now); osc.stop(now + 0.12);
+          } else if (type === 'shootSuppressed') {
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(240, now);
+            osc.frequency.exponentialRampToValueAtTime(55, now + 0.07);
+            gain.gain.setValueAtTime(0.07, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+            osc.start(now); osc.stop(now + 0.08);
+          } else if (type === 'breach') {
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(190, now);
+            osc.frequency.exponentialRampToValueAtTime(48, now + 0.18);
+            gain.gain.setValueAtTime(0.2, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+            osc.start(now); osc.stop(now + 0.19);
+          } else if (type === 'pickup') {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(580, now);
+            osc.frequency.setValueAtTime(880, now + 0.05);
+            gain.gain.setValueAtTime(0.11, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+            osc.start(now); osc.stop(now + 0.16);
+          } else if (type === 'thermite') {
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(720, now);
+            osc.frequency.linearRampToValueAtTime(320, now + 0.32);
+            gain.gain.setValueAtTime(0.12, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+            osc.start(now); osc.stop(now + 0.34);
+          } else if (type === 'creak') {
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(145, now);
+            osc.frequency.linearRampToValueAtTime(210, now + 0.14);
+            gain.gain.setValueAtTime(0.09, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+            osc.start(now); osc.stop(now + 0.15);
+          } else if (type === 'alarm') {
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(290, now);
+            osc.frequency.setValueAtTime(210, now + 0.16);
+            gain.gain.setValueAtTime(0.15, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+            osc.start(now); osc.stop(now + 0.34);
+          } else if (type === 'drop') {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(140, now);
+            osc.frequency.exponentialRampToValueAtTime(32, now + 0.45);
+            gain.gain.setValueAtTime(0.24, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.46);
+            osc.start(now); osc.stop(now + 0.46);
+          } else if (type === 'lift') {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(220, now);
+            osc.frequency.exponentialRampToValueAtTime(660, now + 0.55);
+            gain.gain.setValueAtTime(0.14, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.56);
+            osc.start(now); osc.stop(now + 0.56);
+          }
+        }
+      };
+
+      // =========================================================================
+      // 2. PROCEDURAL PBR-STYLE CANVAS TEXTURES
+      // =========================================================================
+      function makeTexture(w, h, drawFn, repeatX, repeatY) {
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        const ctx = c.getContext('2d');
+        drawFn(ctx, w, h);
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        if (repeatX || repeatY) tex.repeat.set(repeatX || 1, repeatY || 1);
+        return tex;
+      }
+
+      // 1.1m dark grey-green wainscot + damp stains for Tier-0 Beehive corridor
+      const texCorridorWall = makeTexture(256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#687076';
+        ctx.fillRect(0, 0, w, h * 0.54);
+        ctx.fillStyle = '#33463d';
+        ctx.fillRect(0, h * 0.54, w, h * 0.46);
+        ctx.fillStyle = '#24302a';
+        ctx.fillRect(0, h * 0.53, w, 5);
+        for (let i = 0; i < 180; i++) {
+          ctx.fillStyle = i % 2 === 0 ? 'rgba(20,26,24,0.16)' : 'rgba(180,190,185,0.07)';
+          ctx.fillRect(Math.random() * w, Math.random() * h, 4 + Math.random() * 14, 3 + Math.random() * 18);
+        }
+      }, 3, 1);
+
+      const texDeckFloor = makeTexture(256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#23282d';
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#161a1e';
+        ctx.lineWidth = 3;
+        for (let x = 0; x <= w; x += 64) {
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+        }
+        for (let y = 0; y <= h; y += 64) {
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+        }
+      }, 36, 14);
+
+      const texCorrugated = makeTexture(256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#3d3936';
+        ctx.fillRect(0, 0, w, h);
+        for (let x = 0; x < w; x += 8) {
+          ctx.fillStyle = x % 16 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.22)';
+          ctx.fillRect(x, 0, 4, h);
+        }
+        for (let i = 0; i < 45; i++) {
+          ctx.fillStyle = 'rgba(124, 68, 36, 0.24)';
+          ctx.fillRect(Math.random() * w, Math.random() * h, 14 + Math.random() * 28, 10 + Math.random() * 22);
+        }
+      }, 2, 2);
+
+      // Parallax Fake Interior Window Atlas (0 Dynamic Lights for 1,152 Beehive Windows)
+      const windowCanvas = document.createElement('canvas');
+      windowCanvas.width = 512; windowCanvas.height = 256;
+      const windowCtx = windowCanvas.getContext('2d');
+      const texBeehiveWindows = new THREE.CanvasTexture(windowCanvas);
+      texBeehiveWindows.wrapS = THREE.RepeatWrapping;
+      texBeehiveWindows.wrapT = THREE.ClampToEdgeWrapping;
+
+      function redrawBeehiveWindowAtlas(litRatio, isCurfew) {
+        const ctx = windowCtx;
+        const w = 512, h = 256;
+        ctx.fillStyle = '#252b30';
+        ctx.fillRect(0, 0, w, h);
+        const cols = 16, rows = 8;
+        const cw = w / cols, ch = h / rows;
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const x = c * cw + 4, y = r * ch + 5;
+            const ww = cw - 8, wh = ch - 10;
+            const hash = Math.sin(r * 31.7 + c * 17.3) * 0.5 + 0.5;
+            if (hash < litRatio) {
+              const warm = ((r + c) % 3 !== 0);
+              const grad = ctx.createLinearGradient(x, y, x, y + wh);
+              if (isCurfew && hash > litRatio * 0.65) {
+                grad.addColorStop(0, '#5c2818');
+                grad.addColorStop(1, '#26110b');
+              } else if (warm) {
+                grad.addColorStop(0, '#d99b4e');
+                grad.addColorStop(1, '#6e451d');
+              } else {
+                grad.addColorStop(0, '#7ab0c7');
+                grad.addColorStop(1, '#2f4e5e');
+              }
+              ctx.fillStyle = grad;
+              ctx.fillRect(x, y, ww, wh);
+              ctx.fillStyle = 'rgba(18,22,26,0.55)';
+              ctx.fillRect(x + ww * 0.55, y + wh * 0.3, ww * 0.25, wh * 0.7);
+            } else {
+              ctx.fillStyle = '#12161a';
+              ctx.fillRect(x, y, ww, wh);
+            }
+            ctx.strokeStyle = '#1b2024';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(x, y, ww, wh);
+          }
+        }
+        texBeehiveWindows.needsUpdate = true;
+      }
+      redrawBeehiveWindowAtlas(0.42, false);
+
+      const texCleanConcrete = makeTexture(256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#cfc9be';
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = 'rgba(90,85,78,0.22)';
+        ctx.lineWidth = 2;
+        for (let y = 0; y < h; y += 64) {
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+        }
+      }, 4, 4);
+
+      // =========================================================================
+      // 3. GAME STATE & DUAL-DOMAIN CONFIG (DA_Ember_RingConfig)
+      // =========================================================================
+      const RING_R = 260.0;      // R = 260m (1G centripetal baseline)
+      const RING_OMEGA = 0.1943; // ω = 0.1943 rad/s (ω²R ≈ 9.81 m/s²)
+
+      const state = {
+        activeDomain: 'A',
+        showPip: true,
+        actLayer: 'cinderward',
+        isCurfew: false,
+        clockTime: 0,
+        player: {
+          x: -88.0,
+          y: 0.0,
+          z: -17.3,
+          vy: 0,
+          yaw: 2.95,
+          pitch: -0.02,
+          hp: 100,
+          onGround: true
+        },
+        bankCredits: 260,
+        raidCredits: 95,
+        bioSamples: 0,
+        housingTier: 0,
+        hatchUnsealed: false,
+        weaponSlot: 1,
+        mods: { suppressor: false, optic: false, mag: false },
+        luminaAlert: false,
+        alertTimer: 0,
+        holdAction: null,
+        scanPulseTimer: 0,
+        sleepingCitizens: 412,
+        streetCitizens: 638,
+        hydratedCount: 0
+      };
+
+      function showToast(msg, tone) {
+        const stack = document.getElementById('toastStack');
+        if (!stack) return;
+        const el = document.createElement('div');
+        const border = tone === 'danger' ? 'border-rose-500/70 text-rose-200'
+          : tone === 'success' ? 'border-emerald-400/70 text-emerald-200'
+          : 'border-amber-400/60 text-amber-100';
+        el.className = 'px-3 py-2 rounded-lg glass-panel border text-xs shadow-lg transition-opacity duration-300 ' + border;
+        el.textContent = msg;
+        stack.appendChild(el);
+        setTimeout(() => { el.style.opacity = '0'; }, 3200);
+        setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 3550);
+      }
+
+      function setLuminaBroadcast(msg, isAlert) {
+        const banner = document.getElementById('luminaBanner');
+        const text = document.getElementById('luminaText');
+        const iris = document.getElementById('luminaIris');
+        if (text) text.textContent = msg;
+        if (banner && iris) {
+          if (isAlert) {
+            banner.className = 'fixed top-14 left-1/2 -translate-x-1/2 z-20 max-w-lg w-[92%] sm:w-auto px-3.5 py-1.5 rounded-full glass-panel border border-rose-500/70 danger-glow flex items-center gap-2.5 pointer-events-none';
+            iris.className = 'w-3 h-3 rounded-full bg-amber-300 ring-2 ring-rose-500 animate-ping flex-shrink-0';
+          } else {
+            banner.className = 'fixed top-14 left-1/2 -translate-x-1/2 z-20 max-w-lg w-[92%] sm:w-auto px-3.5 py-1.5 rounded-full glass-panel border border-amber-300/35 flex items-center gap-2.5 pointer-events-none';
+            iris.className = 'w-3 h-3 rounded-full bg-gradient-to-tr from-amber-200 via-amber-400 to-white shadow flex-shrink-0';
+          }
+        }
+      }
+
+      // =========================================================================
+      // 4. SINGLE-CONTEXT THREE.JS RENDERER (Supports Main + Scissor PiP)
+      // =========================================================================
+      const mainCanvas = document.getElementById('gameCanvas');
+      const renderer = new THREE.WebGLRenderer({ canvas: mainCanvas, antialias: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.08;
+      renderer.autoClear = false;
+
+      // Domain A Scene (Flat Slum & Act 2 Upper Ring)
+      const sceneA = new THREE.Scene();
+      sceneA.background = new THREE.Color(0x0b1218);
+      sceneA.fog = new THREE.FogExp2(0x0d171f, 0.011);
+      const cameraA = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.15, 650);
+
+      // Domain B Scene (+500km Orbital Station Exterior Rotating Ring)
+      const sceneB = new THREE.Scene();
+      sceneB.background = new THREE.Color(0x020408);
+      const cameraB = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.5, 2500);
+
+      // =========================================================================
+      // 5. COLLISION AABB REGISTRY & ZERO-BOOLEAN SLAB BUILDER
+      // =========================================================================
+      const wallColliders = []; // { x1, x2, z1, z2, yMin, yMax, activeFn }
+
+      function addSlab(parent, x1, x2, z1, z2, yTop, thickness, mat, collide) {
+        const w = x2 - x1, d = z2 - z1;
+        if (w <= 0.01 || d <= 0.01) return null;
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, thickness, d), mat);
+        mesh.position.set((x1 + x2) * 0.5, yTop - thickness * 0.5, (z1 + z2) * 0.5);
+        parent.add(mesh);
+        if (collide) {
+          wallColliders.push({
+            x1, x2, z1, z2,
+            yMin: yTop - thickness,
+            yMax: yTop,
+            activeFn: typeof collide === 'function' ? collide : null
+          });
+        }
+        return mesh;
+      }
+
+      const cinderGroup = new THREE.Group();
+      sceneA.add(cinderGroup);
+
+      const hemiLightA = new THREE.HemisphereLight(0x6ba4b8, 0x261d15, 0.58);
+      sceneA.add(hemiLightA);
+
+      const matDeck = new THREE.MeshStandardMaterial({ map: texDeckFloor, roughness: 0.84, metalness: 0.22 });
+      const matConcreteDark = new THREE.MeshStandardMaterial({ color: 0x353c42, roughness: 0.88, metalness: 0.12 });
+      const matSteelTruss = new THREE.MeshStandardMaterial({ color: 0x22282e, roughness: 0.58, metalness: 0.68 });
+      const matCorridor = new THREE.MeshStandardMaterial({ map: texCorridorWall, roughness: 0.82, metalness: 0.15 });
+      const matRustyIron = new THREE.MeshStandardMaterial({ map: texCorrugated, roughness: 0.78, metalness: 0.42 });
+
+      // Ground Deck with 4-Panel Orthogonal Openings around Sewer Shafts (X=-68, X=-8, X=78 at Z=23.5)
+      addSlab(cinderGroup, -140, 45, -45, 22.6, 0, 0.45, matDeck);
+      addSlab(cinderGroup, -140, 140, 24.4, 45, 0, 0.45, matDeck);
+      addSlab(cinderGroup, -140, -69.0, 22.6, 24.4, 0, 0.45, matDeck);
+      addSlab(cinderGroup, -67.0, -9.0, 22.6, 24.4, 0, 0.45, matDeck);
+      addSlab(cinderGroup, -7.0, 45.0, 22.6, 24.4, 0, 0.45, matDeck);
+      addSlab(cinderGroup, 45, 140, -45, 22.6, -4.0, 0.5, matConcreteDark);
+      const hydroRamp = new THREE.Mesh(new THREE.BoxGeometry(10, 0.4, 11), matConcreteDark);
+      hydroRamp.position.set(50.0, -2.0, 0);
+      hydroRamp.rotation.z = -Math.atan2(4.0, 9.2);
+      cinderGroup.add(hydroRamp);
+      addSlab(cinderGroup, 45.0, 77.0, 22.6, 24.4, 0, 0.45, matDeck);
+      addSlab(cinderGroup, 79.0, 140.0, 22.6, 24.4, 0, 0.45, matDeck);
+
+      // Perimeter Hull Walls & Sealed 28m Roof + 15 Heavy Trusses + 6 Ø12m Rotating Fans
+      addSlab(cinderGroup, -140, 140, -45.6, -45.0, 28, 28, matConcreteDark);
+      addSlab(cinderGroup, -140, 140, 45.0, 45.6, 28, 28, matConcreteDark);
+      addSlab(cinderGroup, -140.6, -140, -45, 45, 28, 28, matConcreteDark);
+      addSlab(cinderGroup, 140, 140.6, -45, 45, 32, 36, matConcreteDark);
+      addSlab(cinderGroup, -140, 140, -45, 45, 29.2, 1.0, matSteelTruss);
+
+      for (let i = 0; i < 15; i++) {
+        const tx = -130 + i * 18.5;
+        const truss = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.2, 90), matSteelTruss);
+        truss.position.set(tx, 27.1, 0);
+        cinderGroup.add(truss);
+      }
+
+      const ceilingFans = [];
+      const volumetricCones = [];
+      const fanSpots = [];
+      const fanPositions = [-105, -62, -18, 22, 68, 112];
+      const matCone = new THREE.MeshBasicMaterial({
+        color: 0x7fd4ea,
+        transparent: true,
+        opacity: 0.088,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+      });
+
+      fanPositions.forEach((fx, idx) => {
+        const fz = (idx % 2 === 0) ? -8 : 10;
+        const fanGroup = new THREE.Group();
+        fanGroup.position.set(fx, 26.8, fz);
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(6.0, 0.45, 8, 24), matSteelTruss);
+        ring.rotation.x = Math.PI / 2;
+        fanGroup.add(ring);
+
+        const bladesGroup = new THREE.Group();
+        for (let b = 0; b < 5; b++) {
+          const blade = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.14, 1.1), matSteelTruss);
+          blade.position.x = 2.8;
+          const pivot = new THREE.Group();
+          pivot.rotation.y = (b * Math.PI * 2) / 5;
+          pivot.add(blade);
+          bladesGroup.add(pivot);
+        }
+        fanGroup.add(bladesGroup);
+        cinderGroup.add(fanGroup);
+        ceilingFans.push(bladesGroup);
+
+        const coneGeo = new THREE.CylinderGeometry(5.6, 15.5, 27.5, 20, 1, true);
+        const coneMat = matCone.clone();
+        if (fx > 45) coneMat.color.setHex(0x8be0b8);
+        const cone = new THREE.Mesh(coneGeo, coneMat);
+        cone.position.set(fx, 13.0, fz);
+        cinderGroup.add(cone);
+        volumetricCones.push({ mesh: cone, isEast: fx > 45 });
+
+        const pLight = new THREE.PointLight(fx > 45 ? 0x8be0b8 : 0x8ad8f0, 0.88, 58);
+        pLight.position.set(fx, 22.0, fz);
+        cinderGroup.add(pLight);
+        fanSpots.push({ light: pLight, isEast: fx > 45 });
+      });
+
+      // --- WEST ZONE: 6 8-STORY BEEHIVE TOWERS + TIER-0 STARTER ROOM & 1.6m CORRIDOR ---
+      const matBeehiveShell = new THREE.MeshStandardMaterial({
+        map: texBeehiveWindows,
+        emissiveMap: texBeehiveWindows,
+        emissive: new THREE.Color(0xffffff),
+        emissiveIntensity: 0.78,
+        roughness: 0.75,
+        metalness: 0.15
+      });
+
+      const beehiveCoords = [
+        { x: -115, z: -26, w: 28, d: 12 },
+        { x: -115, z: -10.2, w: 28, d: 12 },
+        { x: -78, z: -28, w: 30, d: 11 },
+        { x: -112, z: 22, w: 28, d: 12 },
+        { x: -76, z: 22, w: 28, d: 12 },
+        { x: -76, z: 37.8, w: 28, d: 12 }
+      ];
+      beehiveCoords.forEach((b) => {
+        const tower = new THREE.Mesh(new THREE.BoxGeometry(b.w, 22.5, b.d), matBeehiveShell);
+        tower.position.set(b.x, 11.25, b.z);
+        cinderGroup.add(tower);
+        for (let lv = 1; lv <= 4; lv++) {
+          const walk = new THREE.Mesh(new THREE.BoxGeometry(b.w + 0.6, 0.22, 1.4), matSteelTruss);
+          walk.position.set(b.x, lv * 4.4, b.z + (b.z < 0 ? b.d * 0.5 + 0.6 : -b.d * 0.5 - 0.6));
+          cinderGroup.add(walk);
+        }
+      });
+
+      // Walkable Tier-0 Starter Room (2.0m x 2.8m x 2.4m) inside 1.6m Double-Sided Corridor (Z ∈ [-16.0, -14.4])
+      // With real physical wall colliders + open balcony sightline window + street exit at X ∈ [-84.5, -81.5] and X = -64!
+      const tier0Group = new THREE.Group();
+      cinderGroup.add(tier0Group);
+      addSlab(tier0Group, -94, -89.1, -16.2, -16.0, 2.6, 2.6, matCorridor, true);
+      addSlab(tier0Group, -86.9, -64, -16.2, -16.0, 2.6, 2.6, matCorridor, true);
+      addSlab(tier0Group, -89.1, -86.9, -16.2, -16.0, 2.6, 0.42, matCorridor, false); // Room door lintel
+
+      // South corridor wall (1.6m clear corridor width!) with balcony sightline opening facing the slum street & exit doorway!
+      addSlab(tier0Group, -94, -89.5, -14.4, -14.2, 2.6, 2.6, matCorridor, true);
+      addSlab(tier0Group, -89.5, -85.0, -14.4, -14.2, 1.05, 1.05, matCorridor, true); // 1.05m waist parapet looking out at megafans & street!
+      addSlab(tier0Group, -85.0, -84.2, -14.4, -14.2, 2.6, 2.6, matCorridor, true);
+      // Open exit doorway to main street at X ∈ [-84.2, -81.2]
+      addSlab(tier0Group, -81.2, -64, -14.4, -14.2, 2.6, 2.6, matCorridor, true);
+      addSlab(tier0Group, -94, -63.5, -19.2, -14.0, 2.75, 0.2, matConcreteDark, false);
+
+      // Player's 2.0m x 2.8m Room Walls & Cramped Props
+      addSlab(tier0Group, -89.2, -89.0, -18.9, -16.0, 2.6, 2.6, matCorridor, true);
+      addSlab(tier0Group, -87.0, -86.8, -18.9, -16.0, 2.6, 2.6, matCorridor, true);
+      addSlab(tier0Group, -89.2, -86.8, -19.0, -18.8, 2.6, 2.6, matCorridor, true);
+
+      const bed = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.45, 1.85), new THREE.MeshStandardMaterial({ color: 0x565e63, roughness: 0.92 }));
+      bed.position.set(-88.55, 0.25, -17.75);
+      tier0Group.add(bed);
+      const underBox = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.22, 0.62), matSteelTruss);
+      underBox.position.set(-88.5, 0.12, -17.2);
+      tier0Group.add(underBox);
+      const tinyDesk = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.75, 0.82), matRustyIron);
+      tinyDesk.position.set(-87.38, 0.38, -18.1);
+      tier0Group.add(tinyDesk);
+
+      const flickeringTubeLight = new THREE.PointLight(0xd8f3ff, 0.95, 12);
+      flickeringTubeLight.position.set(-85.5, 2.45, -15.2);
+      tier0Group.add(flickeringTubeLight);
+      for (let cx = -91; cx <= -67; cx += 6) {
+        const tubeHousing = new THREE.Mesh(
+          new THREE.BoxGeometry(1.2, 0.08, 0.22),
+          new THREE.MeshBasicMaterial({ color: cx === -85 ? 0x64748b : 0xe0f7ff })
+        );
+        tubeHousing.position.set(cx, 2.52, -15.2);
+        tier0Group.add(tubeHousing);
+      }
+
+      // West Landmark: LUMINA Platinum Work-Credit Clock Tower & 1F Synthetic Canteen
+      const matPlatinum = new THREE.MeshStandardMaterial({ color: 0xe5e2dc, roughness: 0.32, metalness: 0.55 });
+      const matAmberIris = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+      const clockTower = new THREE.Mesh(new THREE.BoxGeometry(5.5, 21, 5.5), matPlatinum);
+      clockTower.position.set(-124, 10.5, 0);
+      cinderGroup.add(clockTower);
+      const luminaIrisRing = new THREE.Mesh(new THREE.TorusGeometry(1.8, 0.26, 12, 28), matAmberIris);
+      luminaIrisRing.position.set(-121.1, 15.5, 0);
+      luminaIrisRing.rotation.y = Math.PI / 2;
+      cinderGroup.add(luminaIrisRing);
+      const luminaLight = new THREE.PointLight(0xfbbf24, 1.35, 36);
+      luminaLight.position.set(-119, 15.5, 0);
+      cinderGroup.add(luminaLight);
+
+      for (let tx = -108; tx <= -92; tx += 8) {
+        for (let tz = 0; tz <= 8; tz += 4) {
+          const table = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.8, 1.2), matSteelTruss);
+          table.position.set(tx, 0.4, tz);
+          cinderGroup.add(table);
+        }
+      }
+
+      // --- CENTRAL ZONE: GREY STREET MARKET & TIER-1 WORKSHOP CABIN ---
+      const amberLanternMat = new THREE.MeshBasicMaterial({ color: 0xffb347 });
+      for (let i = 0; i < 16; i++) {
+        const sx = -38 + (i % 8) * 10.2 + (Math.sin(i * 7) * 0.6);
+        const side = i < 8 ? -1 : 1;
+        if (side === 1 && Math.abs(sx - (-8)) < 6.5) continue;
+        const sz = side * (16.5 + (i % 3) * 1.1);
+        const h = 3.8 + (i % 3) * 1.1;
+        const shack = new THREE.Mesh(new THREE.BoxGeometry(5.2, h, 5.4), matRustyIron);
+        shack.position.set(sx, h * 0.5, sz);
+        shack.rotation.y = (Math.sin(i * 13.3) * 5 * Math.PI) / 180;
+        cinderGroup.add(shack);
+
+        if (i % 2 === 0) {
+          const upper = new THREE.Mesh(new THREE.BoxGeometry(4.6, 3.4, 4.8), matRustyIron);
+          upper.position.set(sx, h + 1.7, sz + side * 2.2);
+          upper.rotation.y = -shack.rotation.y * 0.8;
+          cinderGroup.add(upper);
+        }
+        const lantern = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.3, 0.3), amberLanternMat);
+        lantern.position.set(sx, 2.8, sz - side * 2.9);
+        cinderGroup.add(lantern);
+      }
+
+      for (let lx = -32; lx <= 32; lx += 21) {
+        const marketLight = new THREE.PointLight(0xffa43b, 1.2, 28);
+        marketLight.position.set(lx, 4.5, 0);
+        cinderGroup.add(marketLight);
+      }
+
+      addSlab(cinderGroup, -45, 35, 7.5, 10.0, 8.4, 0.3, matSteelTruss, false);
+
+      // Player's Purchasable Tier-1 Cabin (4.5m x 5.5m at X = -8, Z = +18) with Physical Lock Until Purchased!
+      const cabinGroup = new THREE.Group();
+      cinderGroup.add(cabinGroup);
+      addSlab(cabinGroup, -10.25, -5.75, 15.1, 15.3, 3.4, 0.9, matRustyIron, false);
+      addSlab(cabinGroup, -10.25, -8.7, 15.1, 15.3, 2.5, 2.5, matRustyIron, true);
+      addSlab(cabinGroup, -7.3, -5.75, 15.1, 15.3, 2.5, 2.5, matRustyIron, true);
+      addSlab(cabinGroup, -10.25, -10.05, 15.1, 24.6, 3.4, 3.4, matRustyIron, true);
+      addSlab(cabinGroup, -5.95, -5.75, 15.1, 24.6, 3.4, 3.4, matRustyIron, true);
+      addSlab(cabinGroup, -10.25, -8.7, 20.7, 20.9, 3.4, 3.4, matRustyIron, true);
+      addSlab(cabinGroup, -7.3, -5.75, 20.7, 20.9, 3.4, 3.4, matRustyIron, true);
+      addSlab(cabinGroup, -10.25, -5.75, 24.4, 24.6, 2.6, 2.6, matRustyIron, true);
+      addSlab(cabinGroup, -10.6, -5.4, 14.3, 21.3, 3.55, 0.2, matSteelTruss, false);
+
+      const tier1Door = new THREE.Mesh(
+        new THREE.BoxGeometry(1.4, 2.45, 0.14),
+        new THREE.MeshStandardMaterial({ color: 0x7c4a27, roughness: 0.5, metalness: 0.65 })
+      );
+      tier1Door.position.set(-8.0, 1.22, 15.2);
+      cabinGroup.add(tier1Door);
+      // Dynamic door collider active only while housingTier === 0!
+      wallColliders.push({
+        x1: -8.75, x2: -7.25, z1: 15.0, z2: 15.4, yMin: 0, yMax: 2.5,
+        activeFn: () => state.housingTier < 1
+      });
+
+      const gunsmithBench = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.9, 2.2), matSteelTruss);
+      gunsmithBench.position.set(-9.4, 0.45, 17.8);
+      cabinGroup.add(gunsmithBench);
+      const cabinWarmLight = new THREE.PointLight(0xffb259, 0.95, 10);
+      cabinWarmLight.position.set(-8.0, 2.9, 17.8);
+      cabinGroup.add(cabinWarmLight);
+
+      const sewerHatchCover = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.75, 0.75, 0.12, 16),
+        new THREE.MeshStandardMaterial({ color: 0x5c3a24, roughness: 0.65, metalness: 0.75 })
+      );
+      sewerHatchCover.position.set(-8.0, 0.08, 23.5);
+      cabinGroup.add(sewerHatchCover);
+
+      // --- NORTH WALL: SECTOR 07 HEAVY FREIGHT LIFT SHAFT (18m x 18m at X = 0, Z = -36) ---
+      addSlab(cinderGroup, -9.5, -8.5, -44, -29, 28, 28, matSteelTruss, true);
+      addSlab(cinderGroup, 8.5, 9.5, -44, -29, 28, 28, matSteelTruss, true);
+      const liftPlatform = new THREE.Mesh(new THREE.BoxGeometry(15, 0.5, 13), matPlatinum);
+      liftPlatform.position.set(0, 0.25, -36);
+      cinderGroup.add(liftPlatform);
+
+      const daylightShaft = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.2, 6.8, 28, 20, 1, true),
+        new THREE.MeshBasicMaterial({
+          color: 0xfff6d6,
+          transparent: true,
+          opacity: 0.2,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending
+        })
+      );
+      daylightShaft.position.set(0, 14, -36);
+      cinderGroup.add(daylightShaft);
+
+      function createTitanMech(x, z) {
+        const g = new THREE.Group();
+        const matArmor = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.38, metalness: 0.68 });
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.4, 1.8), matArmor);
+        torso.position.y = 3.1;
+        g.add(torso);
+        const legL = new THREE.Mesh(new THREE.BoxGeometry(0.7, 2.1, 0.9), matSteelTruss);
+        legL.position.set(-0.7, 1.05, 0);
+        const legR = legL.clone();
+        legR.position.x = 0.7;
+        g.add(legL, legR);
+        const visor = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.28, 0.2), new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
+        visor.position.set(0, 3.4, 0.92);
+        g.add(visor);
+        g.position.set(x, 0, z);
+        cinderGroup.add(g);
+        return { group: g, visor, homeX: x, homeZ: z };
+      }
+      const titanMechs = [createTitanMech(-6.5, -28.0), createTitanMech(6.5, -28.0)];
+
+      // --- EAST BOUNDARY (X = +45m): ENFORCED QUARANTINE CHECKPOINT WALL (Must walk through gate Z ∈ [-5.5, 5.5] or underground -3.5m!) ---
+      addSlab(cinderGroup, 44.3, 45.7, -45, -5.5, 14, 14, matConcreteDark, true);
+      addSlab(cinderGroup, 44.3, 45.7, 5.5, 45, 14, 14, matConcreteDark, true);
+      addSlab(cinderGroup, 44.3, 45.7, -5.5, 5.5, 14, 9.5, matConcreteDark, false);
+      const gateScanner = new THREE.Mesh(
+        new THREE.BoxGeometry(0.4, 4.4, 10.8),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.2 })
+      );
+      gateScanner.position.set(45.0, 2.2, 0);
+      cinderGroup.add(gateScanner);
+
+      // --- EAST ZONE: 3rd HYDROPONICS PIT (Y = -4m, 8 x 22m Towers) ---
+      const matBioVine = new THREE.MeshStandardMaterial({ color: 0x2d4f38, roughness: 0.88 });
+      for (let i = 0; i < 8; i++) {
+        const hx = 64 + (i % 4) * 18;
+        const hz = (i < 4) ? -22 : 10;
+        const tower = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.1, 22, 12), matSteelTruss);
+        tower.position.set(hx, 7.0, hz);
+        cinderGroup.add(tower);
+        const foliage = new THREE.Mesh(new THREE.DodecahedronGeometry(4.2, 1), matBioVine);
+        foliage.position.set(hx, 6.0 + (i % 3) * 3, hz);
+        cinderGroup.add(foliage);
+      }
+
+      const eastGrate = new THREE.Mesh(
+        new THREE.RingGeometry(0.55, 0.95, 12),
+        new THREE.MeshStandardMaterial({ color: 0x64748b, side: THREE.DoubleSide })
+      );
+      eastGrate.rotation.x = -Math.PI / 2;
+      eastGrate.position.set(78.0, 0.04, 23.5);
+      cinderGroup.add(eastGrate);
+
+      // --- UNDERGROUND Z = -3.5m SEWER SMUGGLING NETWORK ---
+      const sewerGroup = new THREE.Group();
+      cinderGroup.add(sewerGroup);
+      addSlab(sewerGroup, -74, 84, 21.2, 25.8, -3.5, 0.4, matConcreteDark, false);
+      addSlab(sewerGroup, -74, 84, 21.0, 21.4, -0.4, 3.1, matConcreteDark, false);
+      addSlab(sewerGroup, -74, 84, 25.6, 26.0, -0.4, 3.1, matConcreteDark, false);
+      for (let sx = -65; sx <= 75; sx += 20) {
+        const sLight = new THREE.PointLight(0x5ea89c, 0.58, 16);
+        sLight.position.set(sx, -1.2, 23.5);
+        sewerGroup.add(sLight);
+      }
+      [-68, -8, 78].forEach((lx) => {
+        const ladder = new THREE.Mesh(new THREE.BoxGeometry(0.55, 3.8, 0.12), amberLanternMat);
+        ladder.position.set(lx, -1.7, 22.7);
+        sewerGroup.add(ladder);
+      });
+
+      // =========================================================================
+      // 6. DESTRUCTIBLE LOOT CRATES (Zero Progress Bar + Chaos Lock Fly-Off + Magnet Loot)
+      // =========================================================================
+      const lootCrates = [];
+      const flyingDebris = [];
+      const lootOrbs = [];
+
+      function spawnLootCrate(x, y, z, isOrbitalPod) {
+        const g = new THREE.Group();
+        g.position.set(x, y, z);
+        const baseMat = new THREE.MeshStandardMaterial({
+          color: isOrbitalPod ? 0xeab308 : 0x3b4d5e,
+          roughness: 0.45,
+          metalness: 0.65
+        });
+        const base = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.9, 1.1), baseMat);
+        base.position.y = 0.45;
+        g.add(base);
+
+        const lid = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.18, 1.16), matSteelTruss);
+        lid.position.y = 0.98;
+        g.add(lid);
+
+        const lock = new THREE.Mesh(
+          new THREE.BoxGeometry(0.28, 0.34, 0.18),
+          new THREE.MeshBasicMaterial({ color: isOrbitalPod ? 0x38bdf8 : 0xf59e0b })
+        );
+        lock.position.set(0, 0.78, 0.6);
+        g.add(lock);
+
+        cinderGroup.add(g);
+        lootCrates.push({ group: g, lid, lock, broken: false, isOrbitalPod: !!isOrbitalPod, x, y, z });
+      }
+
+      [
+        [58, -4.0, -8], [72, -4.0, 4], [86, -4.0, -14],
+        [98, -4.0, 12], [112, -4.0, -6], [15, -3.5, 23.5]
+      ].forEach((p) => spawnLootCrate(p[0], p[1], p[2], false));
+
+      function breachCrate(crate) {
+        if (crate.broken) return;
+        crate.broken = true;
+        SoundFX.play(state.weaponSlot === 3 ? 'thermite' : 'breach');
+
+        [crate.lock, crate.lid].forEach((part, idx) => {
+          const worldPos = new THREE.Vector3();
+          part.getWorldPosition(worldPos);
+          crate.group.remove(part);
+          part.position.copy(worldPos);
+          cinderGroup.add(part);
+          flyingDebris.push({
+            mesh: part,
+            vx: (Math.random() - 0.5) * 6,
+            vy: 4.5 + idx * 2.2,
+            vz: (Math.random() - 0.5) * 6,
+            life: 2.2
+          });
+        });
+
+        const count = crate.isOrbitalPod ? 6 : 3;
+        for (let i = 0; i < count; i++) {
+          const isBio = (i === 0 && (crate.x > 45 || crate.isOrbitalPod));
+          const orb = new THREE.Mesh(
+            new THREE.OctahedronGeometry(isBio ? 0.24 : 0.18, 0),
+            new THREE.MeshBasicMaterial({ color: isBio ? 0x34d399 : 0xfbbf24 })
+          );
+          orb.position.set(crate.x, crate.y + 1.0, crate.z);
+          cinderGroup.add(orb);
+          const ang = (i / count) * Math.PI * 2 + Math.random();
+          lootOrbs.push({
+            mesh: orb,
+            isBio,
+            value: crate.isOrbitalPod ? 120 : 65,
+            vx: Math.cos(ang) * 3.2,
+            vy: 4.8 + Math.random() * 1.5,
+            vz: Math.sin(ang) * 3.2,
+            floorY: crate.y + 0.25
+          });
+        }
+        showToast(crate.isOrbitalPod ? '暴力破拆轨道空投舱！高价值战利品爆出' : '锁扣劈飞！战利品抛洒磁吸中', 'success');
+      }
+
+      // =========================================================================
+      // 7. 1,050+ CITIZEN CROWD (GPU InstancedMesh) & MUTABLE EVOLVING MUTANTS
+      // =========================================================================
+      const CROWD_INSTANCES = 220;
+      const citizenGeo = new THREE.BoxGeometry(0.52, 1.72, 0.36);
+      const citizenMat = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0.1 });
+      const crowdMesh = new THREE.InstancedMesh(citizenGeo, citizenMat, CROWD_INSTANCES);
+      cinderGroup.add(crowdMesh);
+
+      const crowdAgents = [];
+      const dummyObj = new THREE.Object3D();
+      for (let i = 0; i < CROWD_INSTANCES; i++) {
+        const lane = i % 5;
+        let x, y = 0, z, speed = (0.9 + (i % 7) * 0.18) * (i % 2 === 0 ? 1 : -1);
+        if (lane === 0) { x = -120 + (i * 1.7) % 155; z = -6 + (i % 4) * 3.2; }
+        else if (lane === 1) { x = -125 + (i * 2.1) % 80; z = -12.1; }
+        else if (lane === 2) { x = -40 + (i * 1.3) % 78; z = 8.7; y = 8.45; }
+        else if (lane === 3) { x = -38 + (i * 1.5) % 76; z = -11 + (i % 3) * 8; speed *= 0.25; }
+        else { x = -110 + (i * 1.9) % 150; z = 11 + (i % 3) * 2.2; }
+
+        const isMimic = (i % 37 === 0);
+        crowdAgents.push({ x, y, z, speed, isMimic, phase: i * 0.7, alive: true });
+        const col = new THREE.Color().setHSL(0.56 + (i % 5) * 0.02, 0.14, 0.34 + (i % 4) * 0.06);
+        crowdMesh.setColorAt(i, col);
+      }
+      if (crowdMesh.instanceColor) crowdMesh.instanceColor.needsUpdate = true;
+
+      const mutants = [];
+      const matMutantFlesh = new THREE.MeshStandardMaterial({ color: 0x5c3d38, roughness: 0.62 });
+      const matOrganCarapace = new THREE.MeshStandardMaterial({ color: 0x857861, roughness: 0.4, metalness: 0.35 });
+      const matOrganAcid = new THREE.MeshStandardMaterial({ color: 0x738c4a, emissive: 0x253314, roughness: 0.35 });
+
+      function spawnMutant(x, z, recipe) {
+        const g = new THREE.Group();
+        g.position.set(x, -4.0, z);
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.9, 0.65), matMutantFlesh);
+        body.position.y = 0.95;
+        g.add(body);
+
+        const carapace = new THREE.Mesh(new THREE.BoxGeometry(1.25, 1.1, 0.9), matOrganCarapace);
+        carapace.position.set(0, 1.25, 0);
+        carapace.visible = recipe === 'carapace';
+        g.add(carapace);
+
+        const acidSac = new THREE.Mesh(new THREE.SphereGeometry(0.48, 10, 10), matOrganAcid);
+        acidSac.position.set(0.35, 1.45, -0.25);
+        acidSac.visible = recipe === 'acid';
+        g.add(acidSac);
+
+        cinderGroup.add(g);
+        mutants.push({
+          group: g, carapace, acidSac,
+          x, y: -4.0, z,
+          hp: recipe === 'carapace' ? 140 : 90,
+          evoStage: recipe ? 1 : 0,
+          feedTimer: 2 + Math.random() * 4
+        });
+      }
+      spawnMutant(68, -6, 'carapace');
+      spawnMutant(85, 6, 'acid');
+      spawnMutant(102, -10, '');
+
+      // =========================================================================
+      // 8. BUILD ACT 2: UPPER OUTER RING "NEW EDEN" CANAL & MEGASTRUCTURE SKY
+      // =========================================================================
+      const elysiumGroup = new THREE.Group();
+      elysiumGroup.visible = false;
+      sceneA.add(elysiumGroup);
+
+      const matConcreteClean = new THREE.MeshStandardMaterial({ map: texCleanConcrete, roughness: 0.65, metalness: 0.08 });
+      const matCanalWater = new THREE.MeshStandardMaterial({ color: 0x1ca3c4, roughness: 0.12, metalness: 0.55 });
+      const matElysiumLawn = new THREE.MeshStandardMaterial({ color: 0x4d7c46, roughness: 0.85 });
+
+      addSlab(elysiumGroup, -90, 90, -45, -7, 0, 0.6, matConcreteClean, false);
+      addSlab(elysiumGroup, -90, 90, 7, 45, 0, 0.6, matConcreteClean, false);
+      addSlab(elysiumGroup, -90, 90, -7, 7, -0.35, 0.4, matCanalWater, false);
+
+      for (let vx = -60; vx <= 60; vx += 24) {
+        if (Math.abs(vx) < 10) continue;
+        const villa = new THREE.Mesh(new THREE.BoxGeometry(8.5, 6.2, 7.5), matConcreteClean);
+        villa.position.set(vx, 3.1, 18);
+        elysiumGroup.add(villa);
+        const glass = new THREE.Mesh(
+          new THREE.BoxGeometry(7.2, 2.5, 7.7),
+          new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.15, metalness: 0.85 })
+        );
+        glass.position.set(vx, 1.6, 18);
+        elysiumGroup.add(glass);
+        const lawn = new THREE.Mesh(new THREE.BoxGeometry(10, 0.15, 4), matElysiumLawn);
+        lawn.position.set(vx, 0.08, 11.5);
+        elysiumGroup.add(lawn);
+      }
+
+      const skyRingGroup = new THREE.Group();
+      for (let seg = 1; seg <= 22; seg++) {
+        const ang = (seg / 24) * Math.PI * 2;
+        const ry = RING_R - RING_R * Math.cos(ang);
+        const rx = RING_R * Math.sin(ang);
+        const isHibernated = (ang > Math.PI * 0.65 && ang < Math.PI * 1.35);
+        const segMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(62, 3.5, 86),
+          new THREE.MeshStandardMaterial({
+            color: isHibernated ? 0x3b4c5e : 0x93a892,
+            roughness: 0.75,
+            emissive: isHibernated ? 0x071018 : 0x1f2d24
+          })
+        );
+        segMesh.position.set(rx, ry, 0);
+        segMesh.rotation.z = ang;
+        skyRingGroup.add(segMesh);
+      }
+      const spokeTower = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 7.5, 255, 12), matPlatinum);
+      spokeTower.position.set(0, 127.5, -36);
+      skyRingGroup.add(spokeTower);
+      elysiumGroup.add(skyRingGroup);
+
+      const returnPad = new THREE.Mesh(new THREE.BoxGeometry(8, 0.3, 8), matPlatinum);
+      returnPad.position.set(0, 0.15, -28);
+      elysiumGroup.add(returnPad);
+
+      // =========================================================================
+      // 9. BUILD DOMAIN B (+500km ORBITAL STATION & ROTATING RING PROXY)
+      // =========================================================================
+      const starVerts = [];
+      for (let i = 0; i < 1200; i++) {
+        starVerts.push((Math.random() - 0.5) * 1800, (Math.random() - 0.5) * 1800, (Math.random() - 0.5) * 1800);
+      }
+      const starGeo = new THREE.BufferGeometry();
+      starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starVerts, 3));
+      sceneB.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xdbeafe, size: 1.7 })));
+
+      const sunLightB = new THREE.DirectionalLight(0xfff5e4, 1.8);
+      sunLightB.position.set(400, 260, 300);
+      sceneB.add(sunLightB);
+      sceneB.add(new THREE.AmbientLight(0x283848, 0.6));
+
+      const orbitalRingPivot = new THREE.Group();
+      sceneB.add(orbitalRingPivot);
+
+      const SEG_COUNT = 36;
+      for (let i = 0; i < SEG_COUNT; i++) {
+        const theta = (i / SEG_COUNT) * Math.PI * 2;
+        const isHibernated = (theta > Math.PI * 0.55 && theta < Math.PI * 1.45);
+        const seg = new THREE.Mesh(
+          new THREE.BoxGeometry(88, 12, 46),
+          new THREE.MeshStandardMaterial({
+            color: isHibernated ? 0x334155 : 0x94a3b8,
+            roughness: 0.48,
+            metalness: 0.65,
+            emissive: isHibernated ? 0x020617 : 0x291d0e
+          })
+        );
+        seg.position.set(0, RING_R * Math.sin(theta), -RING_R * Math.cos(theta));
+        seg.rotation.x = theta;
+        orbitalRingPivot.add(seg);
+
+        if (!isHibernated) {
+          const cityStrip = new THREE.Mesh(
+            new THREE.BoxGeometry(72, 1.5, 36),
+            new THREE.MeshBasicMaterial({ color: i % 3 === 0 ? 0x7dd3fc : 0xfbbf24 })
+          );
+          cityStrip.position.set(0, (RING_R - 7) * Math.sin(theta), -(RING_R - 7) * Math.cos(theta));
+          cityStrip.rotation.x = theta;
+          orbitalRingPivot.add(cityStrip);
+        }
+      }
+
+      for (let k = 0; k < 4; k++) {
+        const sp = new THREE.Mesh(
+          new THREE.CylinderGeometry(3.2, 3.2, RING_R * 2, 10),
+          new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.7, roughness: 0.4 })
+        );
+        sp.rotation.x = (k * Math.PI) / 2;
+        orbitalRingPivot.add(sp);
+      }
+      const zeroGCore = new THREE.Mesh(
+        new THREE.CylinderGeometry(24, 24, 150, 20),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.65, roughness: 0.35 })
+      );
+      zeroGCore.rotation.z = Math.PI / 2;
+      sceneB.add(zeroGCore);
+
+      const player1BeaconB = new THREE.Group();
+      const beaconSphere = new THREE.Mesh(
+        new THREE.SphereGeometry(7.5, 14, 14),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+      );
+      const beaconHalo = new THREE.Mesh(
+        new THREE.RingGeometry(11, 15, 24),
+        new THREE.MeshBasicMaterial({ color: 0xfbbf24, side: THREE.DoubleSide })
+      );
+      player1BeaconB.add(beaconSphere, beaconHalo);
+      sceneB.add(player1BeaconB);
+
+      const orbitalLaser = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.5, 3.0, 260, 10),
+        new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.0 })
+      );
+      sceneB.add(orbitalLaser);
+
+      // =========================================================================
+      // 10. CONTROLS, WALL SLIDE COLLISION & FLOOR HEIGHT SOLVER
+      // =========================================================================
+      const keys = {};
+      let isDraggingLook = false;
+      let lastPointerX = 0, lastPointerY = 0;
+      let orbitalCamAngle = 0.55;
+      let orbitalCamPitch = 0.25;
+      const touchMove = { x: 0, z: 0 };
+
+      window.addEventListener('keydown', (e) => {
+        keys[e.code] = true;
+        if (e.code === 'Tab') {
+          e.preventDefault();
+          switchDomain(state.activeDomain === 'A' ? 'B' : 'A');
+        } else if (e.code === 'Digit1') selectWeapon(1);
+        else if (e.code === 'Digit2') selectWeapon(2);
+        else if (e.code === 'Digit3') selectWeapon(3);
+        else if (e.code === 'KeyG') toggleGunsmithModal();
+        else if (e.code === 'KeyJ') performAttack();
+        else if (e.code === 'KeyF') performBreachOrInteract(true);
+        else if (e.code === 'KeyE') startOrTriggerInteract();
+      });
+
+      window.addEventListener('keyup', (e) => {
+        keys[e.code] = false;
+        if (e.code === 'KeyE' && state.holdAction) {
+          state.holdAction = null;
+        }
+      });
+
+      mainCanvas.addEventListener('pointerdown', (e) => {
+        SoundFX.init();
+        isDraggingLook = true;
+        lastPointerX = e.clientX;
+        lastPointerY = e.clientY;
+      });
+      window.addEventListener('pointermove', (e) => {
+        if (!isDraggingLook) return;
+        const dx = e.clientX - lastPointerX;
+        const dy = e.clientY - lastPointerY;
+        lastPointerX = e.clientX;
+        lastPointerY = e.clientY;
+        if (state.activeDomain === 'A') {
+          state.player.yaw -= dx * 0.0045;
+          state.player.pitch = Math.max(-1.25, Math.min(1.25, state.player.pitch - dy * 0.0042));
+        } else {
+          orbitalCamAngle -= dx * 0.005;
+          orbitalCamPitch = Math.max(-0.8, Math.min(1.1, orbitalCamPitch + dy * 0.004));
+        }
+      });
+      window.addEventListener('pointerup', () => { isDraggingLook = false; });
+
+      const touchPad = document.getElementById('touchPadWrap');
+      const touchKnob = document.getElementById('touchKnob');
+      if (touchPad && touchKnob) {
+        let joyActive = false;
+        const updateJoy = (clientX, clientY) => {
+          const rect = touchPad.getBoundingClientRect();
+          const cx = rect.left + rect.width * 0.5;
+          const cy = rect.top + rect.height * 0.5;
+          let dx = (clientX - cx) / (rect.width * 0.42);
+          let dz = (clientY - cy) / (rect.height * 0.42);
+          const len = Math.hypot(dx, dz);
+          if (len > 1) { dx /= len; dz /= len; }
+          touchMove.x = dx; touchMove.z = dz;
+          touchKnob.style.transform = `translate(${dx * 22}px, ${dz * 22}px)`;
+        };
+        touchPad.addEventListener('touchstart', (e) => {
+          e.stopPropagation(); SoundFX.init(); joyActive = true;
+          updateJoy(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: true });
+        touchPad.addEventListener('touchmove', (e) => {
+          if (!joyActive) return; e.stopPropagation();
+          updateJoy(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: true });
+        touchPad.addEventListener('touchend', () => {
+          joyActive = false; touchMove.x = 0; touchMove.z = 0;
+          touchKnob.style.transform = 'translate(0px, 0px)';
+        });
+      }
+
+      function isBlockedByWall(nx, nz, py) {
+        if (state.actLayer !== 'cinderward' || py < -1.2) return false;
+        const r = 0.34; // Capsule radius
+        for (let i = 0; i < wallColliders.length; i++) {
+          const w = wallColliders[i];
+          if (w.activeFn && !w.activeFn()) continue;
+          if (py + 1.5 < w.yMin || py + 0.3 > w.yMax) continue;
+          if (nx + r > w.x1 && nx - r < w.x2 && nz + r > w.z1 && nz - r < w.z2) {
+            return true;
+          }
+        }
+        return false;
+      }
+
+      function getFloorHeightAt(x, z, currentY) {
+        if (state.actLayer === 'elysium') return 0.0;
+        if (currentY < -1.3 && z > 20.8 && z < 26.2 && x > -73 && x < 83) {
+          return -3.5;
+        }
+        if (x > 54.5 && z < 22.4) return -4.0;
+        if (x >= 45.5 && x <= 54.5 && Math.abs(z) < 6.0) {
+          return -((x - 45.5) / 9.0) * 4.0;
+        }
+        return 0.0;
+      }
+
+      // =========================================================================
+      // 11. GAMEPLAY INTERACTIONS
+      // =========================================================================
+      let nearestContext = null;
+
+      function evaluateNearestInteractable() {
+        if (state.activeDomain !== 'A') return null;
+        const px = state.player.x, py = state.player.y, pz = state.player.z;
+
+        if (state.actLayer === 'elysium') {
+          if (Math.hypot(px - 0, pz - (-28)) < 6.0) {
+            return {
+              type: 'returnCinder',
+              title: '按 [E] 搭乘 07 号升舱梯返回底舱「灰烬城寨」',
+              sub: '客户端本地切换 DataLayer 并重置相机历史帧'
+            };
+          }
+          return null;
+        }
+
+        for (let i = 0; i < lootCrates.length; i++) {
+          const c = lootCrates[i];
+          if (!c.broken && Math.hypot(px - c.x, pz - c.z) < 3.6 && Math.abs(py - c.y) < 2.5) {
+            return {
+              type: 'crate',
+              target: c,
+              title: '按 [F] 暴力劈飞/熔断箱锁（零读条物理爆箱）',
+              sub: c.isOrbitalPod ? '环外玩家2投放的高价值轨道支援舱' : '实时抛洒工分芯片与原初生物样本'
+            };
+          }
+        }
+
+        if (Math.hypot(px - (-8), pz - 14.5) < 3.5 && py > -1.0) {
+          if (state.housingTier === 0) {
+            return {
+              type: 'buyTier1',
+              title: '按 [E] 购置【Tier-1 灰街独立工坊小屋】(350 工分)',
+              sub: '当前启动资金已够！解锁一阶导轨改枪台、免税储物箱 & 后院偷渡井'
+            };
+          } else {
+            return {
+              type: 'bankLoot',
+              title: '按 [E] 将随身战利品安全存入工坊铁箱 / 按 [G] 改枪',
+              sub: '独门防盗稳压供电已启用，走进屋内可直达后院偷渡天井'
+            };
+          }
+        }
+
+        if (Math.hypot(px - (-8), pz - 23.5) < 2.8) {
+          if (py >= -0.8) {
+            if (state.housingTier < 1) {
+              return { type: 'lockedCabin', title: '天井已上锁', sub: '需先购置 Tier-1 灰街独立工坊小屋' };
+            }
+            if (!state.hatchUnsealed) {
+              return {
+                type: 'unsealHatch',
+                title: '按 [E] 用铝热切割炬熔断市政铅封（永久打通偷渡井）',
+                sub: '打通后直连 -3.5m 排污暗网，绕过东区哨卡抽税与样本查扣'
+              };
+            }
+            return {
+              type: 'dropSewerFast',
+              title: '按 [E] 从屋内快速潜入 -3.5m 排污暗网 (仅需 1.2s)',
+              sub: '不对称博弈：下行瞬时切入地下干线直通东区猎场'
+            };
+          } else {
+            if (!state.hatchUnsealed) {
+              return {
+                type: 'unsealFromBelow',
+                title: '井盖被上方市政铅封焊死',
+                sub: '需先购置灰街小屋并从上方熔断铅封，或走西区 X=-68 应急井'
+              };
+            }
+            return {
+              type: 'climbSewerHold',
+              holdDuration: 6.0,
+              title: '长按 [E] 或连按交互按钮 6.0s 旋开井底手轮免税归航',
+              sub: '向周围 18m 广播金属摩擦声，成功后 100% 免税保留违禁样本！'
+            };
+          }
+        }
+
+        if (Math.hypot(px - 78, pz - 23.5) < 3.2) {
+          if (py >= -0.8) {
+            return {
+              type: 'enterEastSewer',
+              title: '按 [E] 钻入破损铁篦子，潜入 -3.5m 排污偷渡暗网',
+              sub: '向西暗穿 X=+45m 抽税哨卡正下方直抵灰街工坊井底'
+            };
+          } else {
+            return {
+              type: 'exitEastSewer',
+              title: '按 [E] 爬出铁篦子进入东区水培猎场',
+              sub: '无启明监控法外猎区'
+            };
+          }
+        }
+
+        if (Math.hypot(px - (-68), pz - 23.5) < 3.0 && py < -1.0) {
+          return {
+            type: 'exitWestSewer',
+            title: '按 [E] 从西区应急竖井爬回蜂巢城街面',
+            sub: '未购置灰街小屋时的备用出口（耗损 10% 脚力费）'
+          };
+        }
+
+        if (Math.hypot(px - 0, pz - (-31)) < 7.2 && py > -1.0) {
+          return {
+            type: 'lift07',
+            title: '按 [E] 启动【07 号重型货运升舱巨井】冲破 28m 钢顶盖！',
+            sub: '升入第二幕「上层新伊甸阳光水岸区」，首次仰望横跨天穹的 R=260m 巨环大陆！'
+          };
+        }
+
+        return null;
+      }
+
+      function startOrTriggerInteract() {
+        const ctx = nearestContext;
+        if (!ctx) return;
+
+        if (ctx.type === 'crate') {
+          breachCrate(ctx.target);
+        } else if (ctx.type === 'buyTier1') {
+          const total = state.bankCredits + state.raidCredits;
+          if (total < 350) {
+            showToast(`工分不足（当前共 ${total}/350）。去东区水培深坑破拆物资箱即可快速攒够！`, 'danger');
+            return;
+          }
+          const fromRaid = Math.min(state.raidCredits, 350);
+          state.raidCredits -= fromRaid;
+          state.bankCredits -= (350 - fromRaid);
+          state.housingTier = 1;
+          tier1Door.position.x = -9.15;
+          tier1Door.rotation.y = Math.PI * 0.48;
+          SoundFX.play('pickup');
+          updateGunsmithUI();
+          showToast('已购置【Tier-1 灰街独立工坊小屋】！防盗门已开，屋内后院可熔断偷渡井', 'success');
+        } else if (ctx.type === 'bankLoot') {
+          if (state.raidCredits > 0 || state.bioSamples > 0) {
+            const gained = state.raidCredits + state.bioSamples * 180;
+            state.bankCredits += gained;
+            showToast(`安全落袋！存入工分 +${gained}（含违禁样本折算）`, 'success');
+            state.raidCredits = 0; state.bioSamples = 0;
+            SoundFX.play('pickup');
+          } else {
+            toggleGunsmithModal();
+          }
+        } else if (ctx.type === 'unsealHatch') {
+          selectWeapon(3);
+          state.hatchUnsealed = true;
+          sewerHatchCover.position.x = -7.15;
+          SoundFX.play('thermite');
+          showToast('铝热焊炬已熔断市政铅封！-3.5m 排污偷渡井永久打通', 'success');
+        } else if (ctx.type === 'dropSewerFast') {
+          SoundFX.play('creak');
+          state.player.x = -8.0; state.player.y = -3.5; state.player.z = 23.5;
+          showToast('1.2s 快速滑入 -3.5m 排污偷渡暗网（向东直通水培猎场）', 'info');
+        } else if (ctx.type === 'climbSewerHold') {
+          if (!state.holdAction) {
+            state.holdAction = { type: 'climbSewerHold', progress: 1.5, duration: 6.0 };
+          } else {
+            state.holdAction.progress += 1.5;
+          }
+          SoundFX.play('creak');
+        } else if (ctx.type === 'enterEastSewer') {
+          SoundFX.play('creak');
+          state.player.x = 78.0; state.player.y = -3.5; state.player.z = 23.5;
+          state.player.yaw = Math.PI * 0.5;
+          showToast('已潜入 -3.5m 排污偷渡暗网！向西可暗穿抽税哨卡正下方', 'info');
+        } else if (ctx.type === 'exitEastSewer') {
+          SoundFX.play('creak');
+          state.player.x = 76.0; state.player.y = 0.0; state.player.z = 21.0;
+          showToast('已爬出铁篦子抵达东区水培猎场', 'info');
+        } else if (ctx.type === 'exitWestSewer') {
+          SoundFX.play('creak');
+          state.player.x = -68.0; state.player.y = 0.0; state.player.z = 19.5;
+          const fee = Math.floor(state.raidCredits * 0.1);
+          state.raidCredits -= fee;
+          showToast(`已从西区竖井返回蜂巢城（损耗脚力费 ${fee} 工分，保留违禁样本）`, 'success');
+        } else if (ctx.type === 'lift07') {
+          SoundFX.play('lift');
+          state.housingTier = Math.max(state.housingTier, 2);
+          enterAct2Elysium();
+        } else if (ctx.type === 'returnCinder') {
+          SoundFX.play('lift');
+          returnToAct1CinderWard();
+        }
+      }
+
+      function performBreachOrInteract(preferBreach) {
+        if (nearestContext && (nearestContext.type === 'crate' || !preferBreach)) {
+          startOrTriggerInteract();
+          return;
+        }
+        for (let i = 0; i < lootCrates.length; i++) {
+          const c = lootCrates[i];
+          if (!c.broken && Math.hypot(state.player.x - c.x, state.player.z - c.z) < 3.8) {
+            breachCrate(c);
+            return;
+          }
+        }
+        startOrTriggerInteract();
+      }
+
+      function enterAct2Elysium() {
+        state.actLayer = 'elysium';
+        cinderGroup.visible = false;
+        elysiumGroup.visible = true;
+        sceneA.background.setHex(0x8bb8d8);
+        sceneA.fog = new THREE.FogExp2(0x9dc2dc, 0.0022);
+        hemiLightA.color.setHex(0xfff8eb);
+        hemiLightA.groundColor.setHex(0x6b705c);
+        hemiLightA.intensity = 1.35;
+        state.player.x = 0; state.player.y = 0; state.player.z = -18;
+        state.player.yaw = 0; state.player.pitch = 0.34;
+        document.getElementById('zoneBadge').textContent = '第二幕 · 上层新伊甸水岸 (破舱奇观)';
+        setLuminaBroadcast('【启明 LUMINA】欢迎升入上层外环「新伊甸净水街区」。二阶白鸦拓荒置业权限已激活。', false);
+        showToast('冲破 28m 底舱钢顶盖！抬头仰望横跨天穹的 R=260m 巨环大陆奇观', 'success');
+      }
+
+      function returnToAct1CinderWard() {
+        state.actLayer = 'cinderward';
+        elysiumGroup.visible = false;
+        cinderGroup.visible = true;
+        applyShiftLighting();
+        state.player.x = 0; state.player.y = 0; state.player.z = -24;
+        state.player.pitch = -0.04;
+        document.getElementById('zoneBadge').textContent = '第一幕 · 07检疫底舱';
+        setLuminaBroadcast('【启明 LUMINA】轿厢已降回第 07 检疫底舱·灰烬城寨。', false);
+      }
+
+      // =========================================================================
+      // 12. COMBAT, SOCIAL STEALTH & LUMINA ZERO-TOLERANCE TITAN ENFORCEMENT
+      // =========================================================================
+      const activeTracers = [];
+
+      function performAttack() {
+        if (state.activeDomain === 'B') {
+          triggerOrbitalDropPod();
+          return;
+        }
+        if (state.weaponSlot === 2 || state.weaponSlot === 3) {
+          performBreachOrInteract(true);
+          return;
+        }
+
+        SoundFX.play(state.mods.suppressor ? 'shootSuppressed' : 'shoot');
+        const ring = document.getElementById('crosshairRing');
+        if (ring) {
+          ring.style.transform = 'scale(1.45)';
+          setTimeout(() => { ring.style.transform = 'scale(1)'; }, 90);
+        }
+
+        const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(cameraA.quaternion).normalize();
+        const origin = cameraA.position.clone();
+
+        const endPt = origin.clone().add(dir.clone().multiplyScalar(32));
+        const lineGeo = new THREE.BufferGeometry().setFromPoints([
+          origin.clone().add(new THREE.Vector3(0.18, -0.14, 0)),
+          endPt
+        ]);
+        const tracer = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: 0xfbbf24 }));
+        sceneA.add(tracer);
+        activeTracers.push({ mesh: tracer, life: 0.08 });
+
+        if (state.actLayer !== 'cinderward') return;
+
+        const dmg = state.mods.mag ? 78 : 46;
+        for (let i = 0; i < mutants.length; i++) {
+          const m = mutants[i];
+          if (m.hp <= 0) continue;
+          const toM = new THREE.Vector3(m.x, m.y + 1.1, m.z).sub(origin);
+          const proj = toM.dot(dir);
+          if (proj > 0 && proj < 42 && (toM.lengthSq() - proj * proj) < 1.15) {
+            m.hp -= dmg;
+            if (m.hp <= 0) {
+              m.group.visible = false;
+              const orb = new THREE.Mesh(
+                new THREE.OctahedronGeometry(0.28, 0),
+                new THREE.MeshBasicMaterial({ color: 0x34d399 })
+              );
+              orb.position.set(m.x, m.y + 0.8, m.z);
+              cinderGroup.add(orb);
+              lootOrbs.push({ mesh: orb, isBio: true, value: 90, vx: 0, vy: 3.5, vz: 0, floorY: m.y + 0.25 });
+              showToast('击毙食谱进化异变体！掉落【违禁原初生物样本】', 'success');
+            } else {
+              showToast(`命中异变体 (剩余生命 ${Math.max(0, m.hp)})`, 'info');
+            }
+            return;
+          }
+        }
+
+        if (state.mods.mag) {
+          for (let i = 0; i < lootCrates.length; i++) {
+            const c = lootCrates[i];
+            if (!c.broken) {
+              const toC = new THREE.Vector3(c.x, c.y + 0.6, c.z).sub(origin);
+              const proj = toC.dot(dir);
+              if (proj > 0 && proj < 24 && (toC.lengthSq() - proj * proj) < 1.0) {
+                breachCrate(c);
+                return;
+              }
+            }
+          }
+        }
+
+        if (state.player.x < 44.0 && state.player.y >= -1.0) {
+          for (let i = 0; i < crowdAgents.length; i++) {
+            const a = crowdAgents[i];
+            if (!a.alive) continue;
+            const toA = new THREE.Vector3(a.x, a.y + 0.9, a.z).sub(origin);
+            const proj = toA.dot(dir);
+            if (proj > 0 && proj < 26 && (toA.lengthSq() - proj * proj) < 0.7) {
+              a.alive = false;
+              if (a.isMimic) {
+                state.bankCredits += 150;
+                SoundFX.play('pickup');
+                showToast('精准清除人群中的【拟态潜伏者】(+150工分)！但当街开火仍触发启明警戒！', 'danger');
+              }
+              triggerLuminaZeroTolerance();
+              return;
+            }
+          }
+          if (!state.mods.suppressor) {
+            triggerLuminaZeroTolerance();
+          }
+        }
+      }
+
+      function triggerLuminaZeroTolerance() {
+        state.luminaAlert = true;
+        state.alertTimer = 18.0;
+        SoundFX.play('alarm');
+        setLuminaBroadcast('【启明 LUMINA 零容忍裁决】检测到监控扇区显性火器暴力，防爆门落锁，TITAN 机甲执行刚性清场。', true);
+        document.getElementById('luminaOrderBadge').textContent = 'TITAN 清剿中';
+        document.getElementById('luminaOrderBadge').className = 'px-1.5 py-0.5 rounded text-[10px] bg-rose-950 text-rose-300 border border-rose-600 animate-pulse';
+        document.getElementById('btnClearAlert').classList.remove('hidden');
+        titanMechs.forEach((m) => m.visor.material.color.setHex(0xef4444));
+      }
+
+      function clearLuminaAlert(paidFine) {
+        state.luminaAlert = false;
+        state.alertTimer = 0;
+        if (paidFine) {
+          state.bankCredits = Math.max(0, state.bankCredits - 80);
+          showToast('已缴纳 80 工分治安罚金，TITAN 机甲退回休眠位', 'info');
+        }
+        setLuminaBroadcast('【启明 LUMINA】监控区秩序已恢复。请遵守薪火七号乘员公序公约。', false);
+        document.getElementById('luminaOrderBadge').textContent = '圣洁守护';
+        document.getElementById('luminaOrderBadge').className = 'px-1.5 py-0.5 rounded text-[10px] bg-emerald-950 text-emerald-300 border border-emerald-700/40';
+        document.getElementById('btnClearAlert').classList.add('hidden');
+        titanMechs.forEach((m) => {
+          m.visor.material.color.setHex(0xfbbf24);
+          m.group.position.set(m.homeX, 0, m.homeZ);
+        });
+      }
+
+      function triggerOrbitalDropPod() {
+        SoundFX.play('drop');
+        const dropX = 64 + Math.random() * 34;
+        const dropZ = -10 + Math.random() * 18;
+        spawnLootCrate(dropX, -4.0, dropZ, true);
+
+        orbitalLaser.position.copy(player1BeaconB.position).multiplyScalar(0.5);
+        orbitalLaser.lookAt(player1BeaconB.position);
+        orbitalLaser.rotateX(Math.PI / 2);
+        orbitalLaser.material.opacity = 0.85;
+        setTimeout(() => { orbitalLaser.material.opacity = 0.0; }, 650);
+
+        showToast(`【跨空域同步】玩家2已从中央站向域A水培猎场 (X=${dropX.toFixed(0)}m) 投放轨道支援舱！`, 'success');
+      }
+
+      // =========================================================================
+      // 13. UI CONTROLS & EVENT BINDINGS
+      // =========================================================================
+      function switchDomain(target) {
+        state.activeDomain = target;
+        const btnA = document.getElementById('btnDomainA');
+        const btnB = document.getElementById('btnDomainB');
+        const domBCtrl = document.getElementById('domainBControls');
+        const pipTitle = document.getElementById('pipTitle');
+        if (target === 'A') {
+          btnA.className = 'px-2.5 py-1 rounded text-xs font-semibold bg-sky-600 text-white transition';
+          btnB.className = 'px-2.5 py-1 rounded text-xs font-semibold text-slate-300 hover:text-white transition';
+          domBCtrl.classList.add('hidden');
+          pipTitle.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>域B 同服投影 (+500km)';
+        } else {
+          btnB.className = 'px-2.5 py-1 rounded text-xs font-semibold bg-amber-500 text-slate-950 transition';
+          btnA.className = 'px-2.5 py-1 rounded text-xs font-semibold text-slate-300 hover:text-white transition';
+          domBCtrl.classList.remove('hidden');
+          pipTitle.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse"></span>域A 环内平直实时画面';
+        }
+      }
+
+      function applyShiftLighting() {
+        if (state.actLayer !== 'cinderward') return;
+        const btn = document.getElementById('btnCycleShift');
+        const tag = document.getElementById('citizenShiftTag');
+        if (state.isCurfew) {
+          sceneA.background.setHex(0x120808);
+          sceneA.fog.color.setHex(0x180a09);
+          hemiLightA.color.setHex(0xb85a3a);
+          hemiLightA.intensity = 0.38;
+          volumetricCones.forEach((c) => {
+            c.mesh.material.color.setHex(c.isEast ? 0x6ba888 : 0xd9532f);
+            c.mesh.material.opacity = 0.11;
+          });
+          fanSpots.forEach((s) => s.light.color.setHex(s.isEast ? 0x6ba888 : 0xe05a32));
+          state.sleepingCitizens = 768;
+          state.streetCitizens = 282;
+          redrawBeehiveWindowAtlas(0.76, true);
+          btn.textContent = '班次: 宵禁 2200K';
+          tag.textContent = '宵禁归寝';
+          setLuminaBroadcast('【启明 LUMINA】底舱宵禁钟声已鸣响，顶扇切换 2200K 低照度琥珀戒严光，768 名乘员已归寝亮灯。', false);
+        } else {
+          sceneA.background.setHex(0x0b1218);
+          sceneA.fog.color.setHex(0x0d171f);
+          hemiLightA.color.setHex(0x6ba4b8);
+          hemiLightA.intensity = 0.58;
+          volumetricCones.forEach((c) => {
+            c.mesh.material.color.setHex(c.isEast ? 0x8be0b8 : 0x7fd4ea);
+            c.mesh.material.opacity = 0.088;
+          });
+          fanSpots.forEach((s) => s.light.color.setHex(s.isEast ? 0x8be0b8 : 0x8ad8f0));
+          state.sleepingCitizens = 412;
+          state.streetCitizens = 638;
+          redrawBeehiveWindowAtlas(0.42, false);
+          btn.textContent = '班次: 白班 5400K';
+          tag.textContent = '白班流转';
+          setLuminaBroadcast('【启明 LUMINA】白班 5400K 高压工矿光运行中。灰烬城寨三班倒秩序正常。', false);
+        }
+      }
+
+      function selectWeapon(slot) {
+        state.weaponSlot = slot;
+        [1, 2, 3].forEach((s) => {
+          const el = document.getElementById('slotWeapon' + s);
+          if (!el) return;
+          if (s === slot) {
+            el.className = 'px-2.5 py-1.5 rounded text-xs font-semibold bg-amber-500/25 border border-amber-400 text-amber-200 transition';
+          } else {
+            el.className = 'px-2.5 py-1.5 rounded text-xs font-semibold bg-slate-900/80 border border-slate-700 text-slate-300 hover:text-white transition';
+          }
+        });
+      }
+
+      function updateGunsmithUI() {
+        const notice = document.getElementById('gunsmithLockNotice');
+        if (notice) notice.classList.toggle('hidden', state.housingTier >= 1);
+        [['btnModSuppressor', 'suppressor'], ['btnModOptic', 'optic'], ['btnModMag', 'mag']].forEach(([id, key]) => {
+          const btn = document.getElementById(id);
+          if (!btn) return;
+          if (state.mods[key]) {
+            btn.textContent = '已装配';
+            btn.className = 'px-2.5 py-1 rounded bg-amber-500 text-slate-950 font-bold transition';
+          } else {
+            btn.textContent = state.housingTier >= 1 ? '点击装配' : '需 Tier-1';
+            btn.className = 'px-2.5 py-1 rounded bg-slate-800 text-slate-300 hover:bg-amber-500 hover:text-slate-950 font-semibold transition';
+          }
+        });
+      }
+
+      function toggleGunsmithModal(forceClose) {
+        const modal = document.getElementById('gunsmithModal');
+        if (!modal) return;
+        if (forceClose === true) modal.classList.add('hidden');
+        else modal.classList.toggle('hidden');
+        updateGunsmithUI();
+      }
+
+      document.getElementById('btnDomainA').addEventListener('click', () => switchDomain('A'));
+      document.getElementById('btnDomainB').addEventListener('click', () => switchDomain('B'));
+      document.getElementById('btnSwapFromPip').addEventListener('click', () => {
+        switchDomain(state.activeDomain === 'A' ? 'B' : 'A');
+      });
+
+      document.getElementById('btnTogglePip').addEventListener('click', (e) => {
+        state.showPip = !state.showPip;
+        document.getElementById('pipContainer').classList.toggle('hidden', !state.showPip);
+        e.currentTarget.textContent = '双端同屏: ' + (state.showPip ? '开' : '关');
+      });
+
+      document.getElementById('btnCycleShift').addEventListener('click', () => {
+        state.isCurfew = !state.isCurfew;
+        applyShiftLighting();
+      });
+
+      document.getElementById('teleportSelect').addEventListener('change', (e) => {
+        const dest = e.target.value;
+        if (state.actLayer === 'elysium') returnToAct1CinderWard();
+        switchDomain('A');
+        if (dest === 'tier0') {
+          state.player.x = -88.0; state.player.y = 0; state.player.z = -17.3; state.player.yaw = 2.95;
+          showToast('已落位：西区 Tier-0 蜂巢窄房 (2.0m×2.8m) -> 出门即 1.6m 双侧走廊', 'info');
+        } else if (dest === 'lumina') {
+          state.player.x = -108.0; state.player.y = 0; state.player.z = 0; state.player.yaw = 1.57;
+          showToast('已落位：西极「启明白金工分巨钟」与 1F 千人合成粮大食堂', 'info');
+        } else if (dest === 'greystreet') {
+          state.player.x = -8.0; state.player.y = 0; state.player.z = 12.2; state.player.yaw = 3.14;
+          showToast('已落位：中区灰街黑市 · 正前方即【Tier-1 灰街独立工坊小屋】', 'info');
+        } else if (dest === 'lift07') {
+          state.player.x = 0; state.player.y = 0; state.player.z = -24.5; state.player.yaw = 0;
+          showToast('已落位：北壁「07 号重型升舱巨井」前 · 按 [E] 即可冲破顶盖升入新伊甸！', 'info');
+        } else if (dest === 'checkpoint') {
+          state.player.x = 40.5; state.player.y = 0; state.player.z = 0; state.player.yaw = -1.57;
+          showToast('已落位：东界 X=+45m「12秒喷淋抽税检疫哨卡」', 'info');
+        } else if (dest === 'hydro') {
+          state.player.x = 62.0; state.player.y = -4.0; state.player.z = -2.0; state.player.yaw = -1.57;
+          showToast('已落位：东区 Z=-4m 水培深坑猎场（可按 [F] 暴力破拆箱锁 & 猎杀进化异变体）', 'info');
+        } else if (dest === 'sewer') {
+          state.player.x = 20.0; state.player.y = -3.5; state.player.z = 23.5; state.player.yaw = 1.57;
+          showToast('已落位：地下 Z=-3.5m 排污偷渡暗网（向西直抵灰街工坊井底）', 'info');
+        }
+        e.target.selectedIndex = 0;
+      });
+
+      document.getElementById('btnAudioToggle').addEventListener('click', (e) => {
+        SoundFX.enabled = !SoundFX.enabled;
+        e.currentTarget.textContent = '音效: ' + (SoundFX.enabled ? '开' : '关');
+      });
+
+      document.getElementById('btnHelpToggle').addEventListener('click', () => {
+        document.getElementById('helpModal').classList.toggle('hidden');
+      });
+      document.getElementById('btnCloseHelp').addEventListener('click', () => {
+        document.getElementById('helpModal').classList.add('hidden');
+      });
+
+      document.getElementById('btnCollapseTelemetry').addEventListener('click', (e) => {
+        const body = document.getElementById('telemetryBody');
+        const hidden = body.classList.toggle('hidden');
+        e.currentTarget.textContent = hidden ? '展开' : '收起';
+      });
+
+      document.getElementById('btnClearAlert').addEventListener('click', () => clearLuminaAlert(true));
+      document.getElementById('slotWeapon1').addEventListener('click', () => selectWeapon(1));
+      document.getElementById('slotWeapon2').addEventListener('click', () => selectWeapon(2));
+      document.getElementById('slotWeapon3').addEventListener('click', () => selectWeapon(3));
+      document.getElementById('btnOpenGunsmith').addEventListener('click', () => toggleGunsmithModal());
+      document.getElementById('btnCloseGunsmith').addEventListener('click', () => toggleGunsmithModal(true));
+      document.getElementById('btnPrimaryAttack').addEventListener('click', () => performAttack());
+      document.getElementById('btnBreachAction').addEventListener('click', () => performBreachOrInteract(false));
+
+      [['btnModSuppressor', 'suppressor'], ['btnModOptic', 'optic'], ['btnModMag', 'mag']].forEach(([id, key]) => {
+        document.getElementById(id).addEventListener('click', () => {
+          if (state.housingTier < 1) {
+            showToast('需先在中区灰街购置【Tier-1 灰街独立工坊小屋】方可改装导轨配件！', 'danger');
+            return;
+          }
+          state.mods[key] = !state.mods[key];
+          SoundFX.play('pickup');
+          updateGunsmithUI();
+        });
+      });
+
+      document.getElementById('btnOrbitalDrop').addEventListener('click', () => triggerOrbitalDropPod());
+      document.getElementById('btnOrbitalScan').addEventListener('click', () => {
+        state.scanPulseTimer = 8.0;
+        SoundFX.play('pickup');
+        showToast('跨空域战术脉冲已同步至域A：人群中的拟态潜伏者已琥珀高亮标定 8 秒！', 'success');
+      });
+
+      // =========================================================================
+      // 14. MAIN SIMULATION & SINGLE-CONTEXT SCISSOR PIP RENDER LOOP
+      // =========================================================================
+      let prevTime = performance.now();
+      let prevPlayerX = state.player.x;
+      const pipSlot = document.getElementById('pipViewportSlot');
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min(0.05, (now - prevTime) / 1000);
+        prevTime = now;
+        state.clockTime += dt;
+
+        // 1. Rotate 6 Ø12m Ceiling Fans at 16 deg/s & Flicker Broken Corridor Tube
+        const fanDelta = (16 * Math.PI / 180) * dt;
+        for (let i = 0; i < ceilingFans.length; i++) {
+          ceilingFans[i].rotation.y += fanDelta;
+        }
+        flickeringTubeLight.intensity = (Math.sin(state.clockTime * 27) > 0.45) ? 0.18 : 0.96;
+
+        // 2. Player Movement & Sliding Wall Collision in Domain A
+        if (state.activeDomain === 'A') {
+          let moveForward = (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) - (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0) - touchMove.z;
+          let moveRight = (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) - (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) + touchMove.x;
+          const len = Math.hypot(moveForward, moveRight);
+          if (len > 1) { moveForward /= len; moveRight /= len; }
+
+          const speed = keys['ShiftLeft'] ? 11.5 : 8.2;
+          const sinY = Math.sin(state.player.yaw);
+          const cosY = Math.cos(state.player.yaw);
+          const dx = (-sinY * moveForward + cosY * moveRight) * speed * dt;
+          const dz = (-cosY * moveForward - sinY * moveRight) * speed * dt;
+
+          prevPlayerX = state.player.x;
+          const candX = Math.max(-137, Math.min(137, state.player.x + dx));
+          if (!isBlockedByWall(candX, state.player.z, state.player.y)) {
+            state.player.x = candX;
+          }
+
+          if (state.player.y < -1.3) {
+            state.player.z = Math.max(21.7, Math.min(25.3, state.player.z + dz));
+            state.player.x = Math.max(-72, Math.min(82, state.player.x));
+          } else {
+            const candZ = Math.max(-42.5, Math.min(42.5, state.player.z + dz));
+            if (!isBlockedByWall(state.player.x, candZ, state.player.y)) {
+              state.player.z = candZ;
+            }
+          }
+
+          // Quarantine Tax Gate Check at X = +45m
+          if (state.actLayer === 'cinderward' && state.player.y > -1.0 && prevPlayerX > 45.0 && state.player.x <= 45.0) {
+            if (state.raidCredits > 0 || state.bioSamples > 0) {
+              const tax = Math.ceil(state.raidCredits * 0.15);
+              const confiscated = state.bioSamples;
+              state.raidCredits -= tax;
+              state.bankCredits += state.raidCredits;
+              state.raidCredits = 0;
+              state.bioSamples = 0;
+              SoundFX.play('alarm');
+              showToast(
+                `经过 X=+45m 检疫哨卡：消杀抽税 -${tax} 工分，查扣违禁样本 ${confiscated} 枚！（走 -3.5m 偷渡井可 100% 免税）`,
+                confiscated > 0 ? 'danger' : 'info'
+              );
+            }
+          }
+
+          if (keys['Space'] && state.player.onGround) {
+            state.player.vy = 5.4;
+            state.player.onGround = false;
+          }
+          state.player.vy -= 14.5 * dt;
+          state.player.y += state.player.vy * dt;
+          const floorY = getFloorHeightAt(state.player.x, state.player.z, state.player.y);
+          if (state.player.y <= floorY) {
+            state.player.y = floorY;
+            state.player.vy = 0;
+            state.player.onGround = true;
+          }
+
+          cameraA.position.set(state.player.x, state.player.y + 1.66, state.player.z);
+          cameraA.rotation.order = 'YXZ';
+          cameraA.rotation.y = state.player.yaw;
+          cameraA.rotation.x = state.player.pitch;
+        }
+
+        // 3. Asymmetric 6.0s Sewer Handwheel Hold Update
+        if (state.holdAction) {
+          if (!nearestContext || nearestContext.type !== 'climbSewerHold') {
+            state.holdAction = null;
+          } else {
+            if (keys['KeyE']) state.holdAction.progress += dt;
+            if (state.holdAction.progress >= state.holdAction.duration) {
+              state.holdAction = null;
+              state.player.x = -8.0; state.player.y = 0.0; state.player.z = 22.2;
+              const bonus = state.raidCredits + state.bioSamples * 200;
+              state.bankCredits += bonus;
+              const keptSamples = state.bioSamples;
+              state.raidCredits = 0;
+              state.bioSamples = 0;
+              SoundFX.play('pickup');
+              showToast(`6.0s 井底手轮旋开成功！免税偷渡归航，${keptSamples} 枚违禁样本与战利品全额入库 (+${bonus} 工分)！`, 'success');
+            }
+          }
+        }
+
+        // 4. Update 1,050 Citizen Funnel & Instanced Crowd
+        if (state.scanPulseTimer > 0) state.scanPulseTimer = Math.max(0, state.scanPulseTimer - dt);
+        let hydrated = 0;
+        const activeVisibleAgents = state.isCurfew ? Math.floor(CROWD_INSTANCES * 0.45) : CROWD_INSTANCES;
+
+        for (let i = 0; i < CROWD_INSTANCES; i++) {
+          const a = crowdAgents[i];
+          if (!a.alive || i >= activeVisibleAgents) {
+            dummyObj.position.set(0, -999, 0);
+            dummyObj.updateMatrix();
+            crowdMesh.setMatrixAt(i, dummyObj.matrix);
+            continue;
+          }
+          a.x += a.speed * dt;
+          if (a.x > 41) a.speed = -Math.abs(a.speed);
+          if (a.x < -132) a.speed = Math.abs(a.speed);
+
+          const distSq = (a.x - state.player.x) * (a.x - state.player.x) + (a.z - state.player.z) * (a.z - state.player.z);
+          if (distSq < 144) hydrated++;
+
+          const bob = Math.abs(Math.sin(state.clockTime * 6.5 + a.phase)) * 0.06;
+          dummyObj.position.set(a.x, a.y + 0.86 + bob, a.z);
+          dummyObj.rotation.y = a.speed > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+          dummyObj.updateMatrix();
+          crowdMesh.setMatrixAt(i, dummyObj.matrix);
+
+          if (a.isMimic && (state.mods.optic || state.scanPulseTimer > 0)) {
+            crowdMesh.setColorAt(i, new THREE.Color(0xf59e0b));
+          }
+        }
+        crowdMesh.instanceMatrix.needsUpdate = true;
+        if (crowdMesh.instanceColor && (state.mods.optic || state.scanPulseTimer > 0)) {
+          crowdMesh.instanceColor.needsUpdate = true;
+        }
+        state.hydratedCount = Math.min(16, hydrated);
+
+        // 5. Update Mutable Mutants & TITAN Mechs
+        for (let i = 0; i < mutants.length; i++) {
+          const m = mutants[i];
+          if (m.hp <= 0) continue;
+          m.feedTimer -= dt;
+          if (m.feedTimer <= 0 && m.evoStage < 2) {
+            m.feedTimer = 5.5;
+            m.evoStage++;
+            if (!m.carapace.visible) m.carapace.visible = true;
+            else m.acidSac.visible = true;
+          }
+          const dist = Math.hypot(state.player.x - m.x, state.player.z - m.z);
+          if (state.actLayer === 'cinderward' && state.player.x > 46 && dist < 24 && state.player.y < -1.0) {
+            m.x += ((state.player.x - m.x) / dist) * 3.2 * dt;
+            m.z += ((state.player.z - m.z) / dist) * 3.2 * dt;
+            m.group.lookAt(state.player.x, m.y, state.player.z);
+            if (dist < 1.9) state.player.hp = Math.max(15, state.player.hp - 12 * dt);
+          } else {
+            m.x += Math.sin(state.clockTime + i) * 0.8 * dt;
+          }
+          m.group.position.set(m.x, m.y, m.z);
+        }
+
+        if (state.luminaAlert) {
+          state.alertTimer -= dt;
+          titanMechs.forEach((tm) => {
+            const dist = Math.hypot(state.player.x - tm.group.position.x, state.player.z - tm.group.position.z);
+            if (dist > 2.4) {
+              tm.group.position.x += ((state.player.x - tm.group.position.x) / dist) * 5.8 * dt;
+              tm.group.position.z += ((state.player.z - tm.group.position.z) / dist) * 5.8 * dt;
+              tm.group.lookAt(state.player.x, 0, state.player.z);
+            } else {
+              state.player.hp = Math.max(10, state.player.hp - 22 * dt);
+            }
+          });
+          if (state.alertTimer <= 0) clearLuminaAlert(false);
+        }
+
+        // 6. Debris, Magnet Loot & Tracers
+        for (let i = flyingDebris.length - 1; i >= 0; i--) {
+          const d = flyingDebris[i];
+          d.vy -= 14 * dt;
+          d.mesh.position.x += d.vx * dt;
+          d.mesh.position.y = Math.max(state.player.y + 0.1, d.mesh.position.y + d.vy * dt);
+          d.mesh.position.z += d.vz * dt;
+          d.mesh.rotation.x += 5 * dt;
+          d.mesh.rotation.z += 4 * dt;
+          d.life -= dt;
+          if (d.life <= 0) {
+            cinderGroup.remove(d.mesh);
+            flyingDebris.splice(i, 1);
+          }
+        }
+
+        for (let i = lootOrbs.length - 1; i >= 0; i--) {
+          const o = lootOrbs[i];
+          o.vy -= 13 * dt;
+          o.mesh.position.x += o.vx * dt;
+          o.mesh.position.y += o.vy * dt;
+          o.mesh.position.z += o.vz * dt;
+          if (o.mesh.position.y < o.floorY) {
+            o.mesh.position.y = o.floorY;
+            o.vx *= 0.85; o.vz *= 0.85; o.vy = 0;
+          }
+          o.mesh.rotation.y += 3 * dt;
+
+          const dx = state.player.x - o.mesh.position.x;
+          const dy = (state.player.y + 1.0) - o.mesh.position.y;
+          const dz = state.player.z - o.mesh.position.z;
+          const dist = Math.hypot(dx, dy, dz);
+          if (dist < 5.8) {
+            o.mesh.position.x += (dx / dist) * 14 * dt;
+            o.mesh.position.y += (dy / dist) * 14 * dt;
+            o.mesh.position.z += (dz / dist) * 14 * dt;
+            if (dist < 0.95) {
+              SoundFX.play('pickup');
+              if (o.isBio) state.bioSamples += 1;
+              else state.raidCredits += o.value;
+              cinderGroup.remove(o.mesh);
+              lootOrbs.splice(i, 1);
+            }
+          }
+        }
+
+        for (let i = activeTracers.length - 1; i >= 0; i--) {
+          activeTracers[i].life -= dt;
+          if (activeTracers[i].life <= 0) {
+            sceneA.remove(activeTracers[i].mesh);
+            activeTracers.splice(i, 1);
+          }
+        }
+
+        // 7. Dual-Domain Real-Time Mathematical Projection: θ(s, t) = s/R + ωt
+        const s = state.player.x;
+        const u = state.player.z;
+        const h = state.player.y;
+        const theta = (s / RING_R) + RING_OMEGA * state.clockTime;
+
+        orbitalRingPivot.rotation.x = RING_OMEGA * state.clockTime;
+        const rEff = RING_R - h;
+        const xExt = u;
+        const yExt = rEff * Math.sin(theta);
+        const zExt = -rEff * Math.cos(theta);
+        player1BeaconB.position.set(xExt, yExt, zExt);
+        beaconHalo.lookAt(cameraB.position);
+        beaconSphere.material.color.setHex(state.luminaAlert ? 0xef4444 : 0x38bdf8);
+
+        if (state.activeDomain !== 'B') {
+          orbitalCamAngle += 0.08 * dt;
+        }
+        const camDist = 470;
+        cameraB.position.set(
+          Math.cos(orbitalCamAngle) * camDist * 0.72,
+          Math.sin(orbitalCamPitch) * 260,
+          Math.sin(orbitalCamAngle) * camDist
+        );
+        cameraB.lookAt(0, 0, 0);
+
+        // 8. HUD Updates
+        nearestContext = evaluateNearestInteractable();
+        const promptWrap = document.getElementById('interactPromptWrap');
+        if (nearestContext && state.activeDomain === 'A') {
+          promptWrap.classList.remove('hidden');
+          document.getElementById('interactTitle').textContent = nearestContext.title;
+          document.getElementById('interactSub').textContent = nearestContext.sub;
+          const holdWrap = document.getElementById('holdProgressWrap');
+          if (state.holdAction) {
+            holdWrap.classList.remove('hidden');
+            const pct = Math.min(100, (state.holdAction.progress / state.holdAction.duration) * 100);
+            document.getElementById('holdProgressBar').style.width = pct + '%';
+          } else {
+            holdWrap.classList.add('hidden');
+          }
+        } else {
+          promptWrap.classList.add('hidden');
+        }
+
+        document.getElementById('coordDomainA').textContent = `${s.toFixed(1)}, ${u.toFixed(1)}, ${h.toFixed(1)}m`;
+        document.getElementById('coordTheta').textContent = `${(theta % (Math.PI * 2)).toFixed(3)} rad`;
+        document.getElementById('coordDomainB').textContent = `(${yExt.toFixed(0)}m, ${zExt.toFixed(0)}m)`;
+        document.getElementById('pipThetaReadout').textContent = `θ=${(theta % (Math.PI * 2)).toFixed(2)} rad`;
+
+        document.getElementById('statSleeping').textContent = String(state.sleepingCitizens);
+        document.getElementById('statStreet').textContent = String(state.streetCitizens);
+        document.getElementById('statHydrated').textContent = String(state.hydratedCount);
+        document.getElementById('housingTierText').textContent =
+          state.housingTier === 0 ? 'Tier-0 蜂巢单人间'
+          : state.housingTier === 1 ? 'Tier-1 灰街独立工坊'
+          : 'Tier-2 新伊甸水岸居所';
+        document.getElementById('hatchStateText').textContent =
+          state.hatchUnsealed ? '已熔断打通 (-3.5m免税)' : '市政铅封焊死';
+        document.getElementById('hatchStateText').className =
+          state.hatchUnsealed ? 'text-emerald-300 font-semibold' : 'text-slate-400';
+
+        document.getElementById('bankCredits').textContent = String(state.bankCredits);
+        document.getElementById('raidCredits').textContent = String(state.raidCredits);
+        document.getElementById('bioSamples').textContent = String(state.bioSamples);
+        document.getElementById('playerHp').textContent = `${Math.round(state.player.hp)}%`;
+
+        // 9. Single-Context Render: Fullscreen Main Domain + Scissor PiP Secondary Domain
+        const w = window.innerWidth, hWin = window.innerHeight;
+        renderer.setScissorTest(false);
+        renderer.setViewport(0, 0, w, hWin);
+        renderer.clear();
+
+        if (state.activeDomain === 'A') {
+          cameraA.aspect = w / hWin;
+          cameraA.updateProjectionMatrix();
+          renderer.render(sceneA, cameraA);
+        } else {
+          cameraB.aspect = w / hWin;
+          cameraB.updateProjectionMatrix();
+          renderer.render(sceneB, cameraB);
+        }
+
+        if (state.showPip && pipSlot) {
+          const rect = pipSlot.getBoundingClientRect();
+          if (rect.width > 10 && rect.height > 10) {
+            const pipLeft = Math.floor(rect.left);
+            const pipBottom = Math.floor(hWin - rect.bottom);
+            const pipW = Math.floor(rect.width);
+            const pipH = Math.floor(rect.height);
+
+            renderer.setScissorTest(true);
+            renderer.setScissor(pipLeft, pipBottom, pipW, pipH);
+            renderer.setViewport(pipLeft, pipBottom, pipW, pipH);
+            renderer.clearDepth();
+
+            if (state.activeDomain === 'A') {
+              cameraB.aspect = pipW / pipH;
+              cameraB.updateProjectionMatrix();
+              renderer.render(sceneB, cameraB);
+            } else {
+              cameraA.aspect = pipW / pipH;
+              cameraA.updateProjectionMatrix();
+              renderer.render(sceneA, cameraA);
+            }
+            renderer.setScissorTest(false);
+          }
+        }
+      }
+
+      function handleResize() {
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      }
+      window.addEventListener('resize', handleResize);
+
+      window.onload = function () {
+        if (window.lucide && typeof window.lucide.createIcons === 'function') {
+          window.lucide.createIcons();
+        }
+        handleResize();
+        requestAnimationFrame(animate);
+      };
+    })();
+  </script>
+</body>
+</html>
