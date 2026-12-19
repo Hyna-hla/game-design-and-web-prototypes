@@ -1292,10 +1292,32 @@
       let orbitalCamPitch = 0.25;
       const touchMove = { x: 0, z: 0 };
 
+      function clearControls() {
+        for (const code of Object.keys(keys)) keys[code] = false;
+        isDraggingLook = false;
+        state.holdAction = null;
+        resetJoystick();
+      }
+      window.addEventListener('blur', clearControls);
+      document.addEventListener('visibilitychange', () => { if (document.hidden) clearControls(); });
+      window.addEventListener('pointercancel', () => { isDraggingLook = false; });
       window.addEventListener('keydown', (e) => {
+        if (e.ctrlKey || e.altKey || e.metaKey) return;
+        const help = document.getElementById('helpModal');
+        const workshop = document.getElementById('gunsmithModal');
+        if (!help.classList.contains('hidden') || !workshop.classList.contains('hidden')) {
+          if (e.code === 'Escape') {
+            help.classList.add('hidden');
+            toggleGunsmithModal(true);
+          } else if (!e.repeat && e.code === 'KeyG' && help.classList.contains('hidden')) {
+            toggleGunsmithModal(true);
+          }
+          return;
+        }
+        if (e.code === 'Tab') e.preventDefault();
+        if (e.repeat) return;
         keys[e.code] = true;
         if (e.code === 'Tab') {
-          e.preventDefault();
           switchDomain(state.activeDomain === 'A' ? 'B' : 'A');
         } else if (e.code === 'Digit1') selectWeapon(1);
         else if (e.code === 'Digit2') selectWeapon(2);
@@ -1303,7 +1325,7 @@
         else if (e.code === 'KeyG') toggleGunsmithModal();
         else if (e.code === 'KeyJ') performAttack();
         else if (e.code === 'KeyF') performBreachOrInteract(true);
-        else if (e.code === 'KeyE') startOrTriggerInteract();
+        else if (e.code === 'KeyE') startOrTriggerInteract(true);
       });
 
       window.addEventListener('keyup', (e) => {
@@ -1337,8 +1359,13 @@
 
       const touchPad = document.getElementById('touchPadWrap');
       const touchKnob = document.getElementById('touchKnob');
+      let joyActive = false;
+      function resetJoystick() {
+        joyActive = false;
+        touchMove.x = touchMove.z = 0;
+        if (touchKnob) touchKnob.style.transform = 'translate(0px, 0px)';
+      }
       if (touchPad && touchKnob) {
-        let joyActive = false;
         const updateJoy = (clientX, clientY) => {
           const rect = touchPad.getBoundingClientRect();
           const cx = rect.left + rect.width * 0.5;
@@ -1358,10 +1385,8 @@
           if (!joyActive) return; e.stopPropagation();
           updateJoy(e.touches[0].clientX, e.touches[0].clientY);
         }, { passive: true });
-        touchPad.addEventListener('touchend', () => {
-          joyActive = false; touchMove.x = 0; touchMove.z = 0;
-          touchKnob.style.transform = 'translate(0px, 0px)';
-        });
+        touchPad.addEventListener('touchend', resetJoystick);
+        touchPad.addEventListener('touchcancel', resetJoystick);
       }
 
       function isBlockedByWall(nx, nz, py) {
@@ -1507,7 +1532,7 @@
         return null;
       }
 
-      function startOrTriggerInteract() {
+      function startOrTriggerInteract(heldKey = false) {
         const ctx = nearestContext;
         if (!ctx) return;
 
@@ -1550,8 +1575,8 @@
           showToast('1.2s 快速滑入 -3.5m 排污偷渡暗网（向东直通水培猎场）', 'info');
         } else if (ctx.type === 'climbSewerHold') {
           if (!state.holdAction) {
-            state.holdAction = { type: 'climbSewerHold', progress: 1.5, duration: 6.0 };
-          } else {
+            state.holdAction = { type: 'climbSewerHold', progress: heldKey ? 0 : 1.5, duration: 6.0 };
+          } else if (!heldKey) {
             state.holdAction.progress += 1.5;
           }
           SoundFX.play('creak');
@@ -1858,6 +1883,7 @@
         if (!modal) return;
         if (forceClose === true) modal.classList.add('hidden');
         else modal.classList.toggle('hidden');
+        if (!modal.classList.contains('hidden')) clearControls();
         updateGunsmithUI();
       }
 
@@ -1913,6 +1939,7 @@
       });
 
       document.getElementById('btnHelpToggle').addEventListener('click', () => {
+        clearControls();
         document.getElementById('helpModal').classList.toggle('hidden');
       });
       document.getElementById('btnCloseHelp').addEventListener('click', () => {

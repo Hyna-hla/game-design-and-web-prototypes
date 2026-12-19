@@ -1603,6 +1603,7 @@
       if (state.visitorIdx >= tonight.length) return;
 
       state.currentVisitor = tonight[state.visitorIdx];
+      pupilHoldFrames = uvHoldFrames = 0;
       state.visitorActive = true;
       state.lightMode = 'natural';
       SoundFX.playKnock(false);
@@ -2073,7 +2074,10 @@
     const eCtx = ecgCanvas.getContext('2d');
 
     let animFrameId = null;
+    // Animation curves use 60 Hz units, regardless of the monitor refresh rate.
     let tickCount = 0;
+    let lastFrameTime = null;
+    document.addEventListener('visibilitychange', () => { lastFrameTime = null; });
     let pupilHoldFrames = 0;
     let uvHoldFrames = 0;
 
@@ -2141,7 +2145,7 @@
       }
     }
 
-    function drawVisitorPortrait(ctx, v) {
+    function drawVisitorPortrait(ctx, v, step) {
       const t = v.template;
       const breath = v.flaws.roboticPulse ? 0 : Math.sin(tickCount * 0.055) * 2.2;
       const sway = v.isMimic ? Math.sin(tickCount * 0.023) * 1.8 : 0;
@@ -2300,8 +2304,8 @@
       const flashOnEyes = state.lightMode === 'flash' && (distL < 58 || distR < 58);
 
       if (flashOnEyes) {
-        pupilHoldFrames += 1;
-        if (pupilHoldFrames === 28 && !v.pupilTested) {
+        pupilHoldFrames += step;
+        if (pupilHoldFrames >= 28 && !v.pupilTested) {
           v.pupilTested = true;
           SoundFX.playScanBeep(v.flaws.pupilRigid);
           addLog('forensic', v.flaws.pupilRigid
@@ -2310,7 +2314,7 @@
           renderEvidenceChecklist();
         }
       } else {
-        pupilHoldFrames = Math.max(0, pupilHoldFrames - 1);
+        pupilHoldFrames = Math.max(0, pupilHoldFrames - step);
       }
 
       // Blink logic (mimics with rigid pupils rarely blink)
@@ -2398,7 +2402,7 @@
 
       // Mouth & Teeth Inspection
       if (v.mouthOpenTimer > 0) {
-        v.mouthOpenTimer -= 1;
+        v.mouthOpenTimer = Math.max(0, v.mouthOpenTimer - step);
         // Open mouth cavity
         ctx.fillStyle = v.flaws.doubleTeeth ? '#220b12' : '#3d181c';
         ctx.beginPath();
@@ -2480,8 +2484,8 @@
           ctx.shadowBlur = 0;
 
           if (uvDist < 72) {
-            uvHoldFrames += 1;
-            if (uvHoldFrames === 22 && !v.uvSwept) {
+            uvHoldFrames += step;
+            if (uvHoldFrames >= 22 && !v.uvSwept) {
               v.uvSwept = true;
               SoundFX.playEerieSting();
               addLog('forensic', '【365nm紫外显影】紫光扫过颈侧与发际线：皮下浮现出清晰的青绿色缝合荧光线！');
@@ -2490,8 +2494,8 @@
           }
         } else {
           if (uvDist < 68) {
-            uvHoldFrames += 1;
-            if (uvHoldFrames === 32 && !v.uvSwept) {
+            uvHoldFrames += step;
+            if (uvHoldFrames >= 32 && !v.uvSwept) {
               v.uvSwept = true;
               SoundFX.playScanBeep(false);
               addLog('forensic', '【365nm紫外显影】紫光仔细扫过颈部与面颊：皮肤纹路自然，无荧光接缝。');
@@ -2615,21 +2619,24 @@
       eCtx.stroke();
     }
 
-    function renderLoop() {
-      tickCount += 1;
+    function renderLoop(now) {
+      const step = lastFrameTime === null ? 0 : Math.min(6, Math.max(0, now - lastFrameTime) * 0.06);
+      lastFrameTime = now;
+      const previousSecond = Math.floor(tickCount / 60);
+      tickCount += step;
       if (state) {
         const isDay = state.phase === 'day';
         drawHallwayBackground(pCtx, isDay);
         if (state.phase === 'night' && state.visitorActive && state.currentVisitor) {
-          drawVisitorPortrait(pCtx, state.currentVisitor);
+          drawVisitorPortrait(pCtx, state.currentVisitor, step);
         }
         drawOpticsOverlay(pCtx);
         drawECG();
 
-        // Update digital clock every 30 frames
-        if (tickCount % 30 === 0) {
-          const sec = (10 + Math.floor(tickCount / 30)) % 60;
-          const min = (42 + Math.floor(tickCount / 1800)) % 60;
+        const elapsed = Math.floor(tickCount / 60);
+        if (elapsed !== previousSecond || step === 0) {
+          const sec = (10 + elapsed) % 60;
+          const min = (42 + Math.floor((10 + elapsed) / 60)) % 60;
           document.getElementById('clockReadout').textContent =
             (state.phase === 'day' ? '13:' : '23:') +
             String(min).padStart(2, '0') + ':' + String(sec).padStart(2, '0');
@@ -2747,7 +2754,7 @@
 
       // Keyboard shortcuts 1-5
       window.addEventListener('keydown', function (e) {
-        if (e.target && e.target.tagName === 'INPUT') return;
+        if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target?.tagName === 'INPUT') return;
         if (!state || state.phase !== 'night' || !state.visitorActive) return;
         if (e.key === '1') setLightMode('natural');
         else if (e.key === '2') setLightMode('flash');
