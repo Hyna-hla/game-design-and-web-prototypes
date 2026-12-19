@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<!-- 正常工位 · NORMAL WORKSTATION · v0.5
+     双击即可离线运行。脚本加载顺序：数据 → 剧情 → 数值 → 规则 → 表现 → 入口。
+     开发规范见 DEVELOPMENT.md -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>正常工位 · NORMAL WORKSTATION（第一章 · 试用期 · 试玩 v0.5）</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='4' fill='%2338475a'/%3E%3Cpath d='M3 12Q12 3 21 12Q12 21 3 12Z' fill='%23ebe5d3'/%3E%3Ccircle cx='12' cy='12' r='4' fill='%23b3332b'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="eye" viewBox="0 0 48 48">
+    <path d="M3 24 Q24 4 45 24 Q24 44 3 24Z" fill="none" stroke="currentColor" stroke-width="3"/>
+    <circle cx="24" cy="24" r="9" fill="none" stroke="currentColor" stroke-width="3"/>
+    <circle cx="24" cy="24" r="4" fill="currentColor"/>
+    <path d="M24 2v5M10 7l3 4M38 7l-3 4" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="bksp" viewBox="0 0 24 18"><path d="M8 1h14v16H8L1 9z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 5l6 8M18 5l-6 8" stroke="currentColor" stroke-width="2"/></symbol>
+</svg>
+
+<div id="viewport"><div id="stage">
+  <div id="room"><div id="roomTint"></div></div>
+  <div id="neck"></div>
+  <div id="keyboard">
+    <div class="k">Esc</div><div class="k">A</div><div class="k">D</div><div class="k">1</div><div class="k">2</div><div class="k">3</div>
+    <div class="k space" id="spaceKey">空格 · 掀开盖板</div><div class="k">Alt</div><div class="k">`</div>
+  </div>
+  <div id="mug"><div id="steam"><span></span><span></span></div><i></i></div>
+  <div id="slip"><div class="who">隔板那边递过来的纸条</div><div id="slipTx"></div></div>
+
+  <div id="monitor">
+    <div id="well"></div>
+    <div id="screen">
+      <!-- 底层：主板总线 -->
+      <div id="bus">
+        <canvas id="pcb" width="2240" height="1400"></canvas>
+        <div id="busui">
+          <div class="silk" style="left:16px;top:58px">ZK-7 MAINBOARD · 语义总线 REV.C</div>
+          <div class="silk" style="left:16px;top:74px;opacity:.45">中枢第七电子厂 · 严禁私自拆卸 · 违者按第十二条处理</div>
+          <div id="sector" title="点击阅读截获的档案"><b>私人扇区</b><i>0x7F</i><span id="secBadge"></span><div class="bar"><i id="secFill"></i></div><div class="num"><span id="secSub">碎片 0</span><span id="secNum"></span></div></div>
+          <div id="slots"></div>
+          <div id="audit">
+            <h4><svg><use href="#eye"/></svg>中枢审计口</h4>
+            <div class="sub">AUDIT-CORE · 全线汇入</div>
+            <div class="rows">
+              <div class="row" style="border-color:#d6d2c4">「例」归档 · 绩效<b id="auR">0</b></div>
+              <div class="row" style="border-color:#3fd0ff">「密」归档 · 未截获<b id="auD">0</b></div>
+              <div class="row" style="border-color:#ff4a3d">「警」上报 · 怀疑↑<b id="auA">0</b></div>
+              <div class="row" style="border-color:#ffc93c">「询」送达 · 质询<b id="auQ">0</b></div>
+            </div>
+            <div class="note">没拦下的数据包最后全汇到这里。别放红包和黄包进来。</div>
+          </div>
+          <div id="tray"><div class="th"><span>芯片托盘 · LOGIC MODULES</span><span>拖到槽位 / 点击已装芯片取回</span></div><div class="cells" id="trayCells"></div></div>
+          <div id="info">
+            <div style="opacity:.6;letter-spacing:.15em">数据包图例</div>
+            <div class="lg"><span class="pk" style="background:#d6d2c4">例</span>例行工单：进审计口加绩效</div>
+            <div class="lg"><span class="pk" style="background:#36c9f5">密</span>机密数据：分流进私人扇区</div>
+            <div class="lg"><span class="pk" style="background:#ff4a3d;color:#fff">警</span>异常警报：进审计口涨怀疑</div>
+            <div class="lg"><span class="pk" style="background:#ffc93c">询</span>督察质询：进审计口要答题</div>
+            <div style="margin-top:4px;opacity:.6;font-family:var(--sans)">红黄条纹插槽 = 应急插槽，只吃撬下来的桌面控件</div>
+          </div>
+          <div id="buslog"></div>
+          <div id="banner"></div>
+          <div id="archive"></div>
+        </div>
+        <div id="freeze"><span id="freezeTx"></span></div>
+      </div>
+
+      <!-- 表层：桌面盖板 -->
+      <div id="lid">
+        <div id="desk">
+          <div id="topbar">
+            <div class="logo"><svg><use href="#eye"/></svg>中枢办公系统 Ⅶ</div><div class="sep"></div>
+            <div class="who">第三审查处 · 工位 0417 · 林默</div>
+            <div class="shift" id="shiftName">第一班</div>
+            <div class="date" id="dateTx">2031-03-14 周五</div>
+            <div id="inspEye" title="督察探头"><svg><use href="#eye"/></svg></div>
+          </div>
+
+          <div class="win" id="wTicket">
+            <div class="tb"><span class="sq"></span>工单审批 · APPROVAL<span class="r" id="tkStat">今日已审 0 · 差错 0</span></div>
+            <div id="queue"></div>
+            <div id="paperWrap"><div id="paper"></div></div>
+            <div class="btnrow">
+              <button class="sbtn" id="bReject">驳回<kbd>D</kbd></button>
+              <button class="sbtn" id="bApprove">批准<kbd>A</kbd></button>
+            </div>
+          </div>
+
+          <div class="win widget" id="wg-bar" data-w="bar">
+            <div class="tb"><span class="sq"></span>个人合规监测 · 怀疑指数</div>
+            <div class="body"><div id="suspBar"><i></i></div><div class="row"><span id="suspState">正常</span><span>超过 100% 即启动约谈程序</span><span id="suspNum">0%</span></div></div>
+          </div>
+          <div class="win widget" id="wg-timer" data-w="timer">
+            <div class="tb"><span class="sq"></span>下班倒计时 · 巡检排程</div>
+            <div class="body"><div id="clock">14:00</div><div class="tx"><div>距下班 <b id="leftTx">03:00</b></div><div id="inspLine">下次巡检 <b id="inspTx">T-48s</b></div><div id="inspProg"><i></i></div></div></div>
+          </div>
+          <div class="win" id="wChat">
+            <div class="tb"><span class="sq"></span>主管私聊 · 王主任<span class="r" id="chatStat">在线</span></div>
+            <div id="chatLog"></div>
+            <div id="chatTimer"><i></i></div>
+            <div id="chatOpts"><div class="idle">— 暂无待回复消息 —</div></div>
+            <div id="chatInput"><div id="typeBox"><span id="typeTx"></span><span class="caret"></span></div>
+              <div class="widget" id="wg-backspace" data-w="backspace"><div class="key"><svg><use href="#bksp"/></svg>退格</div></div>
+            </div>
+          </div>
+          <div class="win widget" id="wg-map" data-w="map">
+            <div class="tb"><span class="sq"></span>部门拓扑 · 第三审查处 3F</div>
+            <canvas id="mapCv" width="860" height="164"></canvas>
+          </div>
+
+          <div class="win" id="interro">
+            <div class="tb"><span class="sq" style="background:#fff"></span>督察质询 · INQUIRY<span class="r" id="interroNo">No.001</span></div>
+            <div class="body"><div class="q"><svg style="color:#b3332b"><use href="#eye"/></svg><span id="interroQ"></span></div><div id="interroOpts"></div><div id="interroTimer"><i></i></div></div>
+          </div>
+        </div>
+        <div id="strip">
+          <button id="lidBtn">▲ 掀开盖板<kbd>空格</kbd></button>
+          <div class="ind" id="iSusp"><label>怀疑</label><span class="mb"><i></i></span><b>0%</b></div>
+          <div class="ind" id="iTime"><label>下班</label><b>03:00</b></div>
+          <div class="ind" id="iTk"><label>待办</label><b>0/6</b></div>
+          <div class="ind" id="iChat"><label>主管</label><b>—</b></div>
+          <div class="ind" id="iQ"><label>质询</label><b>—</b></div>
+          <div class="ind" id="iBus"><label>终端</label><b>正常</b></div>
+          <div class="ind" id="iKpi"><label>绩效</label><b>0/130</b></div>
+          <div class="ind" id="iMoney"><label>账上</label><b>¥120</b></div>
+          <div id="sShift"><i></i></div>
+        </div>
+      </div>
+
+      <div id="vignette"></div>
+      <div id="scan"><div class="band"></div><div class="lab"><svg><use href="#eye"/></svg>督察巡检中</div></div>
+      <div id="alertbar"></div>
+      <div id="floaters"></div>
+      <div id="overlay"></div>
+      <div id="crt"></div>
+    </div>
+    <div class="mbtn" style="right:120px"></div><div class="mbtn" style="right:90px"></div>
+    <div class="brand">中枢电子 · ZK-7 工位终端</div><div class="led"></div>
+  </div>
+
+  <div id="handbook"></div>
+  <div id="postit"><div class="who"><span>—— 鼹鼠</span><i>新便签</i></div><div id="postTx">……</div></div>
+  <div id="draglayer"></div>
+</div></div>
+<div id="debug"></div>
+<script src="js/data.js"></script>
+<script src="js/story.js"></script>
+<script src="js/tuning.js"></script>
+<script src="js/rules.js"></script>
+<script src="js/view.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

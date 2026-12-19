@@ -26,4 +26,6 @@
 
 探索 3D Godot 4 演进版本《正常工位 · 无限中枢》（实体印章、拧开机箱、撬取硬件、投币租盒），并已验证单文件 Three.js 3D 网页原型方向。
 
-> **本地运行文件槽位**：将导出的 `index.html` 放入本目录后，GitHub Pages 导航页即可直接打开试玩。
+[试玩第一章](https://hyna-hla.github.io/game-design-and-web-prototypes/projects/normal-workstation/) · [独立源码与回归测试](https://github.com/Hyna-hla/normal-workstation)
+
+本目录同步独立仓库的 index.html、css 和 js，保留相对路径，下载后也可离线运行。
